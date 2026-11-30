@@ -44,6 +44,8 @@ return [
         'sky_lat' => (float) $env('ASTRO_SKY_LAT', -34.6037),
         'sky_lng' => (float) $env('ASTRO_SKY_LNG', -58.3816),
         'chart_cache_seconds' => (int) $env('ASTRO_CHART_CACHE_SECONDS', 900),
+        // Ephemeris cache for Cielo del día / Inicio (avoids 429 → DATOS DEMO).
+        'sky_cache_seconds' => (int) $env('ASTRO_SKY_CACHE_SECONDS', 900),
     ],
 
     'database' => require __DIR__ . '/database.php',

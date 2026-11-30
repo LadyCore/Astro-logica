@@ -33,7 +33,13 @@ final class TextTranslator
             return $text;
         }
 
-        $this->writeCache($from, $to, $text, $translated);
+        // Don't cache no-op EN→ES echoes (MyMemory sometimes returns the English source).
+        $isNoop = $from !== $to
+            && mb_strlen($text) > 24
+            && mb_strtolower(trim($translated)) === mb_strtolower(trim($text));
+        if (!$isNoop) {
+            $this->writeCache($from, $to, $text, $translated);
+        }
         return $translated;
     }
 

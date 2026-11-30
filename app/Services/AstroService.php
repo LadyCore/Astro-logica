@@ -82,11 +82,35 @@ final class AstroService
             return $this->mockDailySky($moment);
         }
 
+        // Bucket "now" to reduce FreeAstroAPI 429s across Inicio/Hoy refreshes.
+        $cacheMoment = $this->skyCacheMoment($moment);
+        $cached = $this->readSkyCache($cacheMoment);
+        if ($cached !== null) {
+            return $cached;
+        }
+
         try {
-            return $this->fetchDailySkyFromApi($moment);
+            $sky = $this->fetchDailySkyFromApi($moment);
+            $this->writeSkyCache($cacheMoment, $sky);
+            return $sky;
         } catch (\Throwable $e) {
             if (!empty($this->config['debug'])) {
                 error_log('[AstroService] ephemeris failed, using mock: ' . $e->getMessage());
+            }
+            // Prefer last live snapshot over inventing a demo sky when rate-limited.
+            $stale = $this->readSkyCache($cacheMoment, allowExpired: true);
+            if ($stale !== null && $stale->source === 'api') {
+                return new DailySky(
+                    moment: $stale->moment,
+                    bodies: $stale->bodies,
+                    lunarPhase: $stale->lunarPhase,
+                    source: 'api',
+                    meta: array_merge($stale->meta, [
+                        'cache' => 'stale',
+                        'error' => $e->getMessage(),
+                        'note' => 'Serving cached live sky after API error.',
+                    ]),
+                );
             }
             $sky = $this->mockDailySky($moment);
             return new DailySky(
@@ -883,6 +907,125 @@ final class AstroService
             @mkdir($dir, 0775, true);
         }
         @file_put_contents($dir . '/' . $fileName, $svg);
+    }
+
+    private function skyCacheSeconds(): int
+    {
+        return (int) ($this->config['astro_api']['sky_cache_seconds']
+            ?? $this->config['astro_api']['chart_cache_seconds']
+            ?? 900);
+    }
+
+    /** Round to 15-minute buckets so concurrent page hits share one ephemeris call. */
+    private function skyCacheMoment(\DateTimeImmutable $moment): \DateTimeImmutable
+    {
+        $ts = $moment->getTimestamp();
+        $bucket = (int) (floor($ts / 900) * 900);
+        return $moment->setTimestamp($bucket);
+    }
+
+    private function skyCachePath(\DateTimeImmutable $moment): string
+    {
+        $key = 'sky-' . $moment->setTimezone(new \DateTimeZone('UTC'))->format('Ymd-Hi');
+        return $this->chartCacheDir() . '/' . $key . '.json';
+    }
+
+    private function readSkyCache(\DateTimeImmutable $moment, bool $allowExpired = false): ?DailySky
+    {
+        $path = $this->skyCachePath($moment);
+        if (!is_readable($path)) {
+            // Also accept any recent sky-*.json when allowing expired (429 recovery).
+            if (!$allowExpired) {
+                return null;
+            }
+            $dir = $this->chartCacheDir();
+            if (!is_dir($dir)) {
+                return null;
+            }
+            $files = glob($dir . '/sky-*.json') ?: [];
+            if ($files === []) {
+                return null;
+            }
+            usort($files, static fn (string $a, string $b): int => filemtime($b) <=> filemtime($a));
+            $path = $files[0];
+        }
+
+        $ttl = $this->skyCacheSeconds();
+        $age = time() - (int) filemtime($path);
+        if (!$allowExpired && $ttl > 0 && $age > $ttl) {
+            return null;
+        }
+        // Hard ceiling for stale recovery: 6 hours.
+        if ($allowExpired && $age > 21600) {
+            return null;
+        }
+
+        $raw = file_get_contents($path);
+        if (!is_string($raw) || $raw === '') {
+            return null;
+        }
+        $data = json_decode($raw, true);
+        if (!is_array($data)) {
+            return null;
+        }
+        return $this->dailySkyFromCacheArray($data);
+    }
+
+    private function writeSkyCache(\DateTimeImmutable $moment, DailySky $sky): void
+    {
+        if ($this->skyCacheSeconds() <= 0 || $sky->source !== 'api') {
+            return;
+        }
+        $dir = $this->chartCacheDir();
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        @file_put_contents($this->skyCachePath($moment), json_encode($sky->toArray(), JSON_UNESCAPED_UNICODE));
+    }
+
+    /** @param array<string, mixed> $data */
+    private function dailySkyFromCacheArray(array $data): ?DailySky
+    {
+        try {
+            $moment = new \DateTimeImmutable((string) ($data['moment'] ?? 'now'));
+            $phaseRaw = is_array($data['lunar_phase'] ?? null) ? $data['lunar_phase'] : [];
+            $phase = new LunarPhase(
+                name: (string) ($phaseRaw['name'] ?? 'Unknown'),
+                phaseAngleDeg: (float) ($phaseRaw['phase_angle_deg'] ?? 0),
+                isWaxing: (bool) ($phaseRaw['is_waxing'] ?? true),
+                slug: (string) ($phaseRaw['slug'] ?? 'unknown'),
+            );
+            $bodies = [];
+            foreach (($data['bodies'] ?? []) as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $bodies[] = new PlanetPosition(
+                    id: (string) ($row['id'] ?? ''),
+                    name: (string) ($row['name'] ?? ''),
+                    sign: (string) ($row['sign'] ?? ''),
+                    signId: (string) ($row['sign_id'] ?? ''),
+                    degree: (float) ($row['degree'] ?? 0),
+                    retrograde: (bool) ($row['retrograde'] ?? false),
+                    positionText: isset($row['position_text']) ? (string) $row['position_text'] : null,
+                    absPos: isset($row['abs_pos']) ? (float) $row['abs_pos'] : null,
+                );
+            }
+            if ($bodies === []) {
+                return null;
+            }
+            $meta = is_array($data['meta'] ?? null) ? $data['meta'] : [];
+            $meta['cache'] = 'hit';
+            return new DailySky(
+                moment: $moment,
+                bodies: $bodies,
+                lunarPhase: $phase,
+                source: 'api',
+                meta: $meta,
+            );
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     private function fetchDailySkyFromApi(\DateTimeImmutable $moment): DailySky

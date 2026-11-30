@@ -44,7 +44,7 @@ final class HoroscopeLocalizer
     {
         foreach (['text', 'overview', 'general', 'summary', 'theme', 'love', 'career', 'money', 'health'] as $key) {
             if (isset($content[$key]) && is_string($content[$key]) && trim($content[$key]) !== '') {
-                $content[$key] = $this->translator->translate($content[$key], 'en', 'es');
+                $content[$key] = $this->toSpanish((string) $content[$key]);
             }
         }
 
@@ -57,7 +57,7 @@ final class HoroscopeLocalizer
 
         if (isset($content['supporting_insights']) && is_array($content['supporting_insights'])) {
             $content['supporting_insights'] = array_values(array_map(
-                fn ($line) => is_string($line) ? $this->translator->translate($line, 'en', 'es') : $line,
+                fn ($line) => is_string($line) ? $this->toSpanish($line) : $line,
                 $content['supporting_insights']
             ));
         }
@@ -88,6 +88,31 @@ final class HoroscopeLocalizer
             $lucky['time'] = $this->translator->translate($lucky['time'], 'en', 'es');
         }
         return $lucky;
+    }
+
+    private function toSpanish(string $text): string
+    {
+        $translated = $this->translator->translate($text, 'en', 'es');
+        // MyMemory sometimes echoes English; one paced retry on short failure.
+        if ($this->stillLooksEnglish($translated) && $translated === $text) {
+            usleep(120_000);
+            $retry = $this->translator->translate($text, 'en', 'es');
+            if ($retry !== '' && !$this->stillLooksEnglish($retry)) {
+                return $retry;
+            }
+        }
+        return $translated;
+    }
+
+    private function stillLooksEnglish(string $text): bool
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return false;
+        }
+        $hasEn = (bool) preg_match('/\b(the|with|your|today|through|from|and|for|this|that|picks|ruler|momentum)\b/i', $text);
+        $hasEs = (bool) preg_match('/\b(el|la|los|las|con|para|hoy|tu|del|una|que|por)\b/iu', $text);
+        return $hasEn && !$hasEs;
     }
 
     private function themeEs(string $theme): string

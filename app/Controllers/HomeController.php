@@ -13,13 +13,14 @@ final class HomeController extends Controller
         $astro = new AstroService($this->config);
         $sky = $astro->getDailySky();
 
+        $isEs = $this->lang() !== 'en';
         $formatter = new \IntlDateFormatter(
-            'es_AR',
+            $isEs ? 'es_AR' : 'en_US',
             \IntlDateFormatter::FULL,
             \IntlDateFormatter::NONE,
             $this->config['timezone'],
             \IntlDateFormatter::GREGORIAN,
-            "'Hoy,' d 'de' MMMM 'de' yyyy"
+            $isEs ? "'Hoy,' d 'de' MMMM 'de' yyyy" : "'Today,' MMMM d, yyyy"
         );
         $momentLabel = $formatter->format($sky->moment) ?: $sky->moment->format('Y-m-d');
 
@@ -32,7 +33,7 @@ final class HomeController extends Controller
         };
 
         $this->view('home/index', [
-            'title' => 'Inicio',
+            'title' => $this->t('nav.home'),
             'sky' => $sky,
             'momentLabel' => \mb_strtoupper($momentLabel, 'UTF-8'),
             'usingLiveApi' => $usingLiveApi,
