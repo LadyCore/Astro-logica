@@ -152,9 +152,10 @@ $interpFor = static function ($body) use ($interpretations): string {
         <img
           src="/assets/img/mystic-woman-frontal.jpg"
           alt=""
-          width="900"
-          height="1100"
+          width="720"
+          height="1320"
           decoding="async"
+          fetchpriority="high"
         >
         <div class="home-hero-glow"></div>
       </div>
