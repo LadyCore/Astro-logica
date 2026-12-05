@@ -40,3 +40,24 @@ Footer de slogan solo en hojas de contenido (3+):
 
 Si re-exportás desde Canva, reemplazá este archivo y, si hace falta, retocá
 coordenadas en `config/solar_report.php`.
+
+## Tránsitos (Canva)
+
+Archivo activo:
+
+```text
+storage/templates/transitos.pdf
+```
+
+Estructura esperada del export **TRANSITOS.pdf** (mismos criterios que natal):
+1. Portada Canva (intacta, sin overlays)
+2. Intro “Tus Tránsitos Astrales” (intacta)
+3–4. Marcos en blanco para datos / gráfico / interpretación
+
+Orden del PDF generado (páginas 1–2 = Canva intacto, sin overlays):
+1–2 Canva · **3 Gráfico + datos (+ momento del tránsito)** · **4 Interpretación + contacto**  
+Footer de slogan solo en hojas de contenido (3+):
+`Con los Pies en la Tierra y el Corazón en las Estrellas`.
+
+Si re-exportás desde Canva, reemplazá este archivo y, si hace falta, retocá
+coordenadas en `config/transit_report.php`.

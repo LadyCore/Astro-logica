@@ -26,6 +26,7 @@ $routes = [
 
     'GET /transitos' => [\App\Controllers\TransitController::class, 'index'],
     'POST /transitos' => [\App\Controllers\TransitController::class, 'index'],
+    'POST /transitos/pdf' => [\App\Controllers\TransitController::class, 'pdf'],
 
     'GET /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
     'POST /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
