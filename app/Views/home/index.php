@@ -136,11 +136,10 @@ $interpFor = static function ($body) use ($interpretations): string {
 <div class="home-landing">
   <section class="home-hero">
     <div class="home-hero-copy">
-      <p class="home-eyebrow">Astrología contemporánea</p>
-      <h1 class="home-hero-title">Astrología para una vida más consciente</h1>
+      <p class="home-eyebrow">Ciclos · símbolos · autocuidado</p>
+      <h1 class="home-hero-title">Astro-lógica</h1>
       <p class="home-hero-lead">
-        Ciclos, símbolos y autocuidado para leer el cielo con los pies en la tierra
-        y el corazón abierto a lo que se revela.
+        Habitá tus fases con claridad: luna, tránsitos y tu carta natal como brújula íntima — no como destino cerrado.
       </p>
       <div class="home-hero-ctas">
         <a class="btn btn-gold" href="/hoy">Explorar el cielo de hoy <span aria-hidden="true">→</span></a>
