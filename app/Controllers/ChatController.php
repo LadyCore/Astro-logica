@@ -204,9 +204,14 @@ final class ChatController extends Controller
         $hour = $hasHour ? max(0, min(23, (int) $raw['hour'])) : 12;
         $minute = $hasMinute ? max(0, min(59, (int) $raw['minute'])) : 0;
 
-        // Never drop a known birth time: if the form sent hour/minute and did not
-        // explicitly mark time unknown, force time_known=true for the API.
-        $timeKnown = $this->parseTimeKnown($raw['time_known'] ?? null, $hasHour || $hasMinute);
+        // Calculated charts always send hour/minute. Only an explicit "unknown"
+        // flag may clear time_known — never drop it because tools return null.
+        $explicitUnknown = $this->isExplicitlyUnknown($raw['time_known'] ?? null);
+        $timeKnown = !$explicitUnknown && ($hasHour || $hasMinute
+            || $this->parseTimeKnown($raw['time_known'] ?? null, false));
+        if ($hasHour && $hasMinute && !$explicitUnknown) {
+            $timeKnown = true;
+        }
         if ($timeKnown && !$hasHour && !$hasMinute) {
             // Docs: hour/minute required when time_known=true.
             return null;
@@ -230,6 +235,7 @@ final class ChatController extends Controller
             $profile['city'] = $city;
         }
         if ($hasCoords) {
+            // Always forward coords (0,0 is invalid for BA etc. but still pass real floats).
             $profile['lat'] = (float) $raw['lat'];
             $profile['lng'] = (float) $raw['lng'];
         }
@@ -239,6 +245,25 @@ final class ChatController extends Controller
         }
 
         return $profile;
+    }
+
+    private function isExplicitlyUnknown(mixed $raw): bool
+    {
+        if ($raw === null) {
+            return false;
+        }
+        if (is_bool($raw)) {
+            return $raw === false;
+        }
+        if (is_int($raw) || is_float($raw)) {
+            return (int) $raw === 0;
+        }
+        if (is_string($raw)) {
+            $v = strtolower(trim($raw));
+            return in_array($v, ['0', 'false', 'no', 'off'], true);
+        }
+
+        return false;
     }
 
     private function parseTimeKnown(mixed $raw, bool $hasTimeFields): bool
@@ -425,8 +450,11 @@ final class ChatController extends Controller
         $placementLines = $this->formatPlacementLines($chart, 'es');
         $questionLine = 'Pregunta: ' . $message;
         $timeLine = $timeKnown
-            ? "Hora: {$time} (hora conocida = sí — usá esta hora exacta; no digas que la hora es desconocida)"
+            ? "Hora de nacimiento CONFIRMADA: {$time} (time_known=true). Usá esta hora exacta."
             : 'Hora: desconocida (hora conocida = no)';
+        $timeRule = $timeKnown
+            ? 'HORA CONOCIDA: está prohibido decir que la hora es desconocida, que falta la hora, o que no se pueden precisar casas/ascendente. Si una herramienta dice time_known null/unknown, IGNORALA — los datos de arriba mandan.'
+            : null;
         $chartLines = $this->chartInstructionLinesEs($chart, $placementLines);
         $identity = array_values(array_filter([
             "Nombre: {$name}",
@@ -434,6 +462,7 @@ final class ChatController extends Controller
             $timeLine,
             $place !== '' ? "Lugar: {$place}" : null,
             $tz !== '' ? "Zona horaria: {$tz}" : null,
+            $timeRule,
         ], static fn ($line) => $line !== null && $line !== ''));
         // Language rule first, then chart-type + placements so natal tools cannot bury them.
         $block = implode("\n", array_merge(

@@ -185,13 +185,25 @@
   setOpen(false);
   root.hidden = false;
   if (openBtn) {
-    openBtn.classList.remove("is-enter");
-    // Force reflow so the entrance bounce runs every time the FAB appears.
-    void openBtn.offsetWidth;
-    openBtn.classList.add("is-enter");
+    const playFabEnter = () => {
+      openBtn.classList.remove("is-enter");
+      // Double rAF so layout/paint finish before the exaggerated bounce.
+      void openBtn.offsetWidth;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          openBtn.classList.add("is-enter");
+        });
+      });
+    };
+    playFabEnter();
     openBtn.addEventListener(
       "animationend",
-      () => openBtn.classList.remove("is-enter"),
+      (ev) => {
+        if (ev && ev.animationName && ev.animationName !== "astro-chat-fab-enter") {
+          return;
+        }
+        openBtn.classList.remove("is-enter");
+      },
       { once: true }
     );
   }
