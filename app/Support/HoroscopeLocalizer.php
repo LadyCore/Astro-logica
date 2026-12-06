@@ -163,6 +163,20 @@ final class HoroscopeLocalizer
             'connection' => 'Conexión',
             'sense' => 'Sentido',
             'meaning' => 'Sentido',
+            'realignment' => 'Realineación',
+            'alignment' => 'Alineación',
+            'momentum' => 'Impulso',
+            'abundance' => 'Abundancia',
+            'discipline' => 'Disciplina',
+            'passion' => 'Pasión',
+            'empathy' => 'Empatía',
+            'reflection' => 'Reflexión',
+            'renewal' => 'Renovación',
+            'grounding' => 'Enraizamiento',
+            'vitality' => 'Vitalidad',
+            'wisdom' => 'Sabiduría',
+            'freedom' => 'Libertad',
+            'purpose' => 'Propósito',
         ];
     }
 
