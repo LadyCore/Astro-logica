@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Services\AstroService;
 use App\Services\TransitReportPdfService;
 use App\Support\BirthForm;
+use App\Support\ChartSvgEmbedder;
 use App\Support\PlanetMeanings;
 
 final class TransitController extends Controller
@@ -56,7 +57,9 @@ final class TransitController extends Controller
             }
         }
 
-        $pdfReady = (new TransitReportPdfService($this->config))->templateExists();
+        $templateReady = (new TransitReportPdfService($this->config))->templateExists();
+        $embedReady = ChartSvgEmbedder::environmentReady();
+        $pdfReady = $templateReady && $embedReady;
 
         $this->view('cartas/transitos', [
             'title' => $this->t('transit.title'),
@@ -70,6 +73,7 @@ final class TransitController extends Controller
             'secondaryBodies' => $secondaryBodies,
             'error' => $error,
             'apiReady' => $astro->hasApiKey(),
+            'pdfTemplateReady' => $templateReady,
             'pdfReady' => $pdfReady,
             'canDownloadPdf' => $astro->hasApiKey() && $pdfReady,
         ]);
@@ -96,6 +100,10 @@ final class TransitController extends Controller
             $this->pdfError($this->t('transit.pdf_missing'), $form);
             return;
         }
+        if (!ChartSvgEmbedder::environmentReady()) {
+            $this->pdfError($this->t('transit.pdf_embed_deps'), $form);
+            return;
+        }
 
         try {
             $data = $astro->getTransitsData($payload, $when !== '' ? $when : null);
@@ -112,8 +120,15 @@ final class TransitController extends Controller
                 throw new \RuntimeException($this->t('api.chart_missing'));
             }
             // Respect FreeAstroAPI soft rate-limit between transit JSON and SVG.
-            usleep(1_100_000);
+            usleep(2_000_000);
             $chartSvg = $astro->getTransitChartSvg($payload, $when !== '' ? $when : null, 'ivory-ink');
+            if ($chartSvg === null || !str_contains($chartSvg, '<svg')) {
+                usleep(2_500_000);
+                $chartSvg = $astro->getTransitChartSvg($payload, $when !== '' ? $when : null, 'ivory-ink');
+            }
+            if ($chartSvg === null || !str_contains($chartSvg, '<svg')) {
+                throw new \RuntimeException($this->t('api.chart_missing'));
+            }
             $report->download($payload, $ordered, $locale, $chartSvg, $when !== '' ? $when : null);
             exit;
         } catch (\Throwable $e) {
@@ -140,7 +155,9 @@ final class TransitController extends Controller
             'secondaryBodies' => [],
             'error' => $message,
             'apiReady' => (new AstroService($this->config))->hasApiKey(),
-            'pdfReady' => (new TransitReportPdfService($this->config))->templateExists(),
+            'pdfTemplateReady' => (new TransitReportPdfService($this->config))->templateExists(),
+            'pdfReady' => (new TransitReportPdfService($this->config))->templateExists()
+                && ChartSvgEmbedder::environmentReady(),
             'canDownloadPdf' => false,
         ], 422);
     }

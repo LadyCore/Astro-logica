@@ -7,6 +7,7 @@
 /** @var string|null $error */
 /** @var bool $apiReady */
 /** @var bool $pdfReady */
+/** @var bool $pdfTemplateReady */
 /** @var bool $canDownloadPdf */
 /** @var callable(string, array=): string $t */
 /** @var string $lang */
@@ -14,6 +15,7 @@ $mode = 'revolucion-solar';
 $primaryBodies = $primaryBodies ?? [];
 $secondaryBodies = $secondaryBodies ?? [];
 $pdfReady = $pdfReady ?? false;
+$pdfTemplateReady = $pdfTemplateReady ?? $pdfReady;
 $canDownloadPdf = $canDownloadPdf ?? false;
 ?>
 <section class="feature-page">
@@ -43,6 +45,8 @@ $canDownloadPdf = $canDownloadPdf ?? false;
           formmethod="post"
           <?= $canDownloadPdf ? '' : 'disabled title="' . htmlspecialchars($t('solar.pdf_need_chart'), ENT_QUOTES, 'UTF-8') . '"' ?>
         ><?= htmlspecialchars($t('solar.pdf_download'), ENT_QUOTES, 'UTF-8') ?></button>
+      <?php elseif ($pdfTemplateReady): ?>
+        <p class="form-hint"><?= htmlspecialchars($t('solar.pdf_embed_deps'), ENT_QUOTES, 'UTF-8') ?></p>
       <?php else: ?>
         <p class="form-hint"><?= htmlspecialchars($t('solar.pdf_missing'), ENT_QUOTES, 'UTF-8') ?></p>
       <?php endif; ?>

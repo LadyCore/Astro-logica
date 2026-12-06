@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\PlanetPosition;
+use App\Support\ChartSvgEmbedder;
 use App\Support\PlanetMeanings;
 use RuntimeException;
 use setasign\Fpdi\Tcpdf\Fpdi;
@@ -27,8 +28,7 @@ final class NatalReportPdfService
 
     private string $templatePath;
 
-    /** @var list<string> */
-    private array $tempFiles = [];
+    private ChartSvgEmbedder $embedder;
 
     /**
      * @param array<string, mixed> $config
@@ -43,6 +43,7 @@ final class NatalReportPdfService
         $this->layout = is_array($layout) ? $layout : [];
         $this->templatePath = (string) ($this->layout['template']
             ?? dirname(__DIR__, 2) . '/storage/templates/reporte-cn.pdf');
+        $this->embedder = new ChartSvgEmbedder(dirname(__DIR__, 2) . '/storage/cache');
     }
 
     public function templatePath(): string
@@ -93,7 +94,7 @@ final class NatalReportPdfService
 
             return $pdf->Output('', 'S');
         } finally {
-            $this->cleanupTempFiles();
+            $this->embedder->cleanup();
         }
     }
 
@@ -170,18 +171,8 @@ final class NatalReportPdfService
         $y = (float) ($chartCfg['svg_y'] ?? 38);
         $h = (float) ($chartCfg['svg_h'] ?? 190);
 
-        if ($svg === '' || !str_contains($svg, '<svg')) {
+        if (!$this->embedder->stamp($pdf, $svg, $x, $y, $w, $h)) {
             $this->stampChartMissing($pdf, $chartCfg, $locale, $x, $y, $w);
-        } else {
-            $png = $this->rasterizeSvgToPng($svg);
-            if ($png !== null) {
-                $pdf->Image($png, $x, $y, $w, $h, 'PNG', '', '', false, 300, '', false, false, 0, false, false, true);
-            } elseif (function_exists('xml_parser_create')) {
-                $path = $this->writeTempSvg($svg);
-                $pdf->ImageSVG($path, $x, $y, $w, $h, '', '', '', 0, true);
-            } else {
-                $this->stampChartMissing($pdf, $chartCfg, $locale, $x, $y, $w);
-            }
         }
 
         $name = (string) ($birth['name'] ?? ($locale === 'en' ? 'Guest' : 'Consultante'));
@@ -412,30 +403,6 @@ final class NatalReportPdfService
         $pdf->MultiCell($w, 6, $msg, 0, 'C');
     }
 
-    private function rasterizeSvgToPng(string $svg): ?string
-    {
-        $svgPath = $this->writeTempSvg($svg);
-        $pngPath = preg_replace('/\.svg$/i', '.png', $svgPath) ?: ($svgPath . '.png');
-        $script = <<<'PY'
-import sys
-try:
-    import pymupdf
-except ImportError:
-    sys.exit(2)
-doc = pymupdf.open(sys.argv[1])
-page = doc[0]
-pix = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
-pix.save(sys.argv[2])
-PY;
-        $cmd = 'python3 -c ' . escapeshellarg($script) . ' ' . escapeshellarg($svgPath) . ' ' . escapeshellarg($pngPath) . ' 2>/dev/null';
-        exec($cmd, $out, $code);
-        if ($code !== 0 || !is_readable($pngPath)) {
-            return null;
-        }
-        $this->tempFiles[] = $pngPath;
-        return $pngPath;
-    }
-
     /**
      * @return list<int>
      */
@@ -519,33 +486,6 @@ PY;
         $pdf->SetFont('dejavusans', $style, $size);
         $pdf->SetXY($x, $y);
         $pdf->Cell($w, $size * 0.5, $text, 0, 0, $align, false, '', 0, false, 'T', 'M');
-    }
-
-    private function writeTempSvg(string $svg): string
-    {
-        $dir = dirname(__DIR__, 2) . '/storage/cache';
-        if (!is_dir($dir)) {
-            mkdir($dir, 0775, true);
-        }
-        $path = $dir . '/natal-pdf-' . bin2hex(random_bytes(8)) . '.svg';
-        if (!str_starts_with($svg, '<?xml')) {
-            $svg = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . $svg;
-        }
-        if (file_put_contents($path, $svg) === false) {
-            throw new RuntimeException('No se pudo preparar el SVG de la carta para el PDF.');
-        }
-        $this->tempFiles[] = $path;
-        return $path;
-    }
-
-    private function cleanupTempFiles(): void
-    {
-        foreach ($this->tempFiles as $path) {
-            if (is_file($path)) {
-                @unlink($path);
-            }
-        }
-        $this->tempFiles = [];
     }
 
     /**

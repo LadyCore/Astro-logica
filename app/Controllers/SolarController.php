@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Services\AstroService;
 use App\Services\SolarReportPdfService;
 use App\Support\BirthForm;
+use App\Support\ChartSvgEmbedder;
 use App\Support\PlanetMeanings;
 
 final class SolarController extends Controller
@@ -56,7 +57,9 @@ final class SolarController extends Controller
             }
         }
 
-        $pdfReady = (new SolarReportPdfService($this->config))->templateExists();
+        $templateReady = (new SolarReportPdfService($this->config))->templateExists();
+        $embedReady = ChartSvgEmbedder::environmentReady();
+        $pdfReady = $templateReady && $embedReady;
 
         $this->view('cartas/revolucion-solar', [
             'title' => $this->t('solar.title'),
@@ -70,6 +73,7 @@ final class SolarController extends Controller
             'secondaryBodies' => $secondaryBodies,
             'error' => $error,
             'apiReady' => $astro->hasApiKey(),
+            'pdfTemplateReady' => $templateReady,
             'pdfReady' => $pdfReady,
             'canDownloadPdf' => $astro->hasApiKey() && $pdfReady,
         ]);
@@ -96,6 +100,10 @@ final class SolarController extends Controller
             $this->pdfError($this->t('solar.pdf_missing'), $form);
             return;
         }
+        if (!ChartSvgEmbedder::environmentReady()) {
+            $this->pdfError($this->t('solar.pdf_embed_deps'), $form);
+            return;
+        }
 
         try {
             $data = $astro->getSolarReturnData($payload, $year);
@@ -112,8 +120,15 @@ final class SolarController extends Controller
                 throw new \RuntimeException($this->t('api.chart_missing'));
             }
             // Respect FreeAstroAPI soft rate-limit between solar JSON and SVG.
-            usleep(1_100_000);
+            usleep(2_000_000);
             $chartSvg = $astro->getSolarReturnChartSvg($payload, $year, 'ivory-ink');
+            if ($chartSvg === null || !str_contains($chartSvg, '<svg')) {
+                usleep(2_500_000);
+                $chartSvg = $astro->getSolarReturnChartSvg($payload, $year, 'ivory-ink');
+            }
+            if ($chartSvg === null || !str_contains($chartSvg, '<svg')) {
+                throw new \RuntimeException($this->t('api.chart_missing'));
+            }
             $report->download($payload, $ordered, $locale, $chartSvg, $year);
             exit;
         } catch (\Throwable $e) {
@@ -140,7 +155,9 @@ final class SolarController extends Controller
             'secondaryBodies' => [],
             'error' => $message,
             'apiReady' => (new AstroService($this->config))->hasApiKey(),
-            'pdfReady' => (new SolarReportPdfService($this->config))->templateExists(),
+            'pdfTemplateReady' => (new SolarReportPdfService($this->config))->templateExists(),
+            'pdfReady' => (new SolarReportPdfService($this->config))->templateExists()
+                && ChartSvgEmbedder::environmentReady(),
             'canDownloadPdf' => false,
         ], 422);
     }

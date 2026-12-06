@@ -38,6 +38,7 @@ return [
     'carta.pdf_download' => 'Download PDF report',
     'carta.pdf_missing' => 'Missing PDF template at storage/templates/reporte-cn.pdf',
     'carta.pdf_need_chart' => 'Set the API key to enable PDF download.',
+    'carta.pdf_embed_deps' => 'Need php-xml and/or a rasterizer (rsvg-convert / pymupdf) to embed the chart in the PDF. Run: php scripts/doctor-pdf.php',
 
     'solar.eyebrow' => 'Chart of the year',
     'solar.title' => 'Solar Return',
@@ -49,6 +50,7 @@ return [
     'solar.pdf_download' => 'Download PDF report',
     'solar.pdf_missing' => 'Missing PDF template at storage/templates/revolucion-solar.pdf',
     'solar.pdf_need_chart' => 'Set the API key to enable PDF download.',
+    'solar.pdf_embed_deps' => 'Need php-xml and/or a rasterizer (rsvg-convert / pymupdf) to embed the chart in the PDF. Run: php scripts/doctor-pdf.php',
 
     'transit.eyebrow' => 'Sky over your natal',
     'transit.title' => 'Transits',
@@ -60,6 +62,7 @@ return [
     'transit.pdf_download' => 'Download PDF report',
     'transit.pdf_missing' => 'Missing PDF template at storage/templates/transitos.pdf',
     'transit.pdf_need_chart' => 'Set the API key to enable PDF download.',
+    'transit.pdf_embed_deps' => 'Need php-xml and/or a rasterizer (rsvg-convert / pymupdf) to embed the chart in the PDF. Run: php scripts/doctor-pdf.php',
 
     'horoscope.eyebrow' => 'Daily horoscope',
     'horoscope.title' => 'Your Horoscope',
