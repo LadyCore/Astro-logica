@@ -143,6 +143,7 @@ $i18nPayload = [
 $boot = [
     'endpoint' => '/api/chat',
     'pack_endpoint' => '/api/chat/pack',
+    'quota_endpoint' => '/api/chat/quota',
     'locale' => $lang ?? 'es',
     'profile' => $chatProfile,
     'chart' => $chatChart,

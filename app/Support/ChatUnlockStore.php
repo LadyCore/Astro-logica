@@ -102,15 +102,19 @@ final class ChatUnlockStore
         $record['paid_at'] = time();
         self::writeRecord($record);
 
+        // Sync person ledger from paid codes (name-scoped; survives fingerprint mismatch).
+        $personKey = ChatQuota::normalizePersonKey((string) ($record['person_key'] ?? ''));
+        ChatQuota::syncBonusFromPaidCodes($personKey);
+
         return ['ok' => true, 'record' => $record, 'error' => null];
     }
 
     /**
-     * Sum of paid pack queries for this visitor + person scope.
+     * Sum of paid pack queries for a person (name fingerprint).
+     * Intentionally ignores visitor_id so admin Activar applies on refresh.
      */
-    public static function bonusFor(string $visitorId, string $personKey): int
+    public static function bonusForPerson(string $personKey): int
     {
-        $visitorId = self::safeId($visitorId);
         $personKey = ChatQuota::normalizePersonKey($personKey);
         $dir = self::storeDir();
         if (!is_dir($dir)) {
@@ -131,9 +135,6 @@ final class ChatUnlockStore
             if (($data['status'] ?? '') !== 'paid') {
                 continue;
             }
-            if ((string) ($data['visitor_id'] ?? '') !== $visitorId) {
-                continue;
-            }
             if (ChatQuota::normalizePersonKey((string) ($data['person_key'] ?? '')) !== $personKey) {
                 continue;
             }
@@ -141,6 +142,14 @@ final class ChatUnlockStore
         }
 
         return $bonus;
+    }
+
+    /**
+     * @deprecated Use bonusForPerson — visitor_id matching broke refresh after admin Activar.
+     */
+    public static function bonusFor(string $visitorId, string $personKey): int
+    {
+        return self::bonusForPerson($personKey);
     }
 
     public static function normalizeCode(string $code): string

@@ -57,6 +57,18 @@ final class ChatController extends Controller
             return;
         }
 
+        // Already has credits (e.g. just unlocked) — do not mint a new pending code.
+        if (!$quota['limited']) {
+            $this->json(200, [
+                'code' => null,
+                'status' => 'ok',
+                'pack' => $pack,
+                'quota' => $this->quotaPayload($quota),
+                'limited' => false,
+            ]);
+            return;
+        }
+
         $record = ChatUnlockStore::ensurePending(
             $quota['visitor_id'],
             $quota['person_key'],
@@ -69,6 +81,7 @@ final class ChatController extends Controller
             'status' => (string) ($record['status'] ?? 'pending'),
             'pack' => $pack,
             'quota' => $this->quotaPayload($quota),
+            'limited' => true,
             'instructions' => [
                 'alias' => $pack['alias'],
                 'cbu' => $pack['cbu'],
@@ -76,7 +89,44 @@ final class ChatController extends Controller
                 'price_usd' => $pack['price_usd'],
                 'price_ars' => $pack['price_ars'],
                 'queries' => $pack['queries'],
+                'contact_email' => $pack['contact_email'],
             ],
+        ]);
+    }
+
+    /**
+     * Refresh name-scoped quota after admin Activar (fingerprint optional).
+     * POST /api/chat/quota
+     */
+    public function quota(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(405, ['error' => true, 'message' => $this->t('chat.method')]);
+            return;
+        }
+
+        $raw = file_get_contents('php://input');
+        $body = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+        if (!is_array($body)) {
+            $body = [];
+        }
+
+        $fingerprint = isset($body['fingerprint']) ? (string) $body['fingerprint'] : null;
+        $personName = '';
+        if (is_array($body['profile'] ?? null)) {
+            $personName = (string) ($body['profile']['name'] ?? '');
+        }
+        if ($personName === '' && isset($body['person_name'])) {
+            $personName = (string) $body['person_name'];
+        }
+
+        $quota = ChatQuota::status($fingerprint, $personName);
+        $this->json(200, [
+            'quota' => $this->quotaPayload($quota),
+            'limited' => (bool) $quota['limited'],
         ]);
     }
 

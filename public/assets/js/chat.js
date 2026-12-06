@@ -13,7 +13,6 @@
   const LS_QUOTA = "astro_chat_quota";
   const LS_FP = "astro_chat_fp";
   const COOKIE_QUOTA = "astro_chat_quota";
-  let limit = Math.max(1, Number(boot.limit) || 3);
   const i18n = boot.i18n || {};
   const packCfg = boot.pack && typeof boot.pack === "object" ? boot.pack : null;
   const personKey =
@@ -44,9 +43,16 @@
   let packLoading = false;
   let packRequested = false;
   let redeemCode = null;
-  // Soft limit per normalized birth-form name: same name keeps count; new name resets.
-  let used = Math.max(Number(boot.used) || 0, readStoredUsed(personKey));
-  used = Math.max(0, used);
+  // Server boot is authoritative for paid credits; localStorage may only raise used.
+  let limit = Math.max(1, Number(boot.limit) || 3);
+  let used = Math.max(0, Number(boot.used) || 0);
+  const storedUsed = readStoredUsed(personKey);
+  if (storedUsed > used) used = storedUsed;
+  // If server says we still have remaining (after Activar), never stay blocked on stale LS.
+  if (typeof boot.remaining === "number" && boot.remaining > 0) {
+    used = Math.min(used, Math.max(0, limit - boot.remaining));
+  }
+  persistUsed(used);
 
   const fingerprint = ensureFingerprint();
   const chartType = String((boot.chart && boot.chart.type) || "natal").toLowerCase();
@@ -115,6 +121,29 @@
     }
     if (typeof quota.used === "number") {
       persistUsed(quota.used);
+    } else if (typeof quota.remaining === "number" && quota.remaining >= 0) {
+      persistUsed(Math.max(0, limit - quota.remaining));
+    }
+  }
+
+  async function refreshQuotaFromServer() {
+    if (!boot.quota_endpoint) return;
+    try {
+      const res = await fetch(boot.quota_endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          fingerprint,
+          profile: { name: (boot.profile && boot.profile.name) || "" },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.quota) {
+        applyQuota(data.quota);
+        syncQuotaUi();
+      }
+    } catch (_) {
+      // keep boot quota
     }
   }
 
@@ -243,6 +272,11 @@
   }
 
   async function ensurePackCode(seedCode) {
+    if (remaining() > 0) {
+      setPackVisible(false);
+      showStatus("", "");
+      return null;
+    }
     if (redeemCode) {
       renderPackPanel(boot.pack || packCfg, redeemCode);
       return redeemCode;
@@ -258,7 +292,9 @@
       return null;
     }
     if (packLoading || packRequested) {
-      if (redeemCode) renderPackPanel(boot.pack || packCfg, redeemCode);
+      if (redeemCode && remaining() <= 0) {
+        renderPackPanel(boot.pack || packCfg, redeemCode);
+      }
       return redeemCode;
     }
     packLoading = true;
@@ -284,6 +320,15 @@
       if (data.pack) {
         boot.pack = data.pack;
       }
+      // Unlocked since last paint — clear pack UI (do not mint/show a new code).
+      if (remaining() > 0 || data.limited === false || !data.code) {
+        redeemCode = null;
+        packRequested = false;
+        setPackVisible(false);
+        showStatus("", "");
+        syncQuotaUi();
+        return null;
+      }
       redeemCode = data.code || null;
       renderPackPanel(data.pack || packCfg, redeemCode);
       showStatus(i18n.limit || "", "error");
@@ -294,17 +339,11 @@
       return null;
     } finally {
       packLoading = false;
-      const left = remaining();
-      if (quotaEl) {
-        quotaEl.textContent = remainingLabel(left);
-        quotaEl.classList.toggle("is-limited", left <= 0);
-      }
-      if (input) input.disabled = left <= 0 || busy;
-      if (sendBtn) sendBtn.disabled = left <= 0 || busy;
+      syncQuotaUi(true);
     }
   }
 
-  function syncQuotaUi() {
+  function syncQuotaUi(fromPackFetch) {
     const left = remaining();
     if (quotaEl) {
       quotaEl.textContent = remainingLabel(left);
@@ -315,13 +354,22 @@
     if (sendBtn) sendBtn.disabled = blocked || busy;
     if (blocked) {
       showStatus(i18n.limit || "", "error");
-      if (packCfg && packCfg.enabled) {
+      if (!fromPackFetch && packCfg && packCfg.enabled) {
         ensurePackCode(redeemCode);
-      } else {
+      } else if (!packCfg || !packCfg.enabled) {
         setPackVisible(false);
       }
     } else {
+      redeemCode = null;
+      packRequested = false;
       setPackVisible(false);
+      // Clear stale limit banner when credits are available again.
+      if (statusEl && statusEl.classList.contains("is-error")) {
+        const txt = statusEl.textContent || "";
+        if (!txt || txt === (i18n.limit || "") || txt === (i18n.pack_loading || "")) {
+          showStatus("", "");
+        }
+      }
     }
   }
 
@@ -387,6 +435,8 @@
   }
   appendMessage("assistant", i18n.welcome || "");
   syncQuotaUi();
+  // Re-read server credits after Activar (person-scoped bonus) without full reload races.
+  refreshQuotaFromServer();
 
   openBtn &&
     openBtn.addEventListener("click", (e) => {
