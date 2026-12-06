@@ -4,8 +4,16 @@
   "type": "project",
   "require": {
     "php": ">=8.2",
+    "ext-curl": "*",
+    "ext-json": "*",
+    "ext-mbstring": "*",
+    "ext-xml": "*",
     "setasign/fpdi": "^2.6",
     "tecnickcom/tcpdf": "^6.11"
+  },
+  "suggest": {
+    "ext-imagick": "Optional SVG→PNG rasterizer for PDF chart embedding",
+    "ext-gd": "Used by some TCPDF image paths"
   },
   "autoload": {
     "psr-4": {

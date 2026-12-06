@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Services\AstroService;
 use App\Services\NatalReportPdfService;
 use App\Support\BirthForm;
+use App\Support\ChartSvgEmbedder;
 use App\Support\PlanetMeanings;
 
 final class NatalController extends Controller
@@ -53,7 +54,9 @@ final class NatalController extends Controller
             }
         }
 
-        $pdfReady = (new NatalReportPdfService($this->config))->templateExists();
+        $templateReady = (new NatalReportPdfService($this->config))->templateExists();
+        $embedReady = ChartSvgEmbedder::environmentReady();
+        $pdfReady = $templateReady && $embedReady;
 
         $this->view('cartas/carta-astral', [
             'title' => $this->t('carta.title'),
@@ -67,8 +70,9 @@ final class NatalController extends Controller
             'secondaryBodies' => $secondaryBodies,
             'error' => $error,
             'apiReady' => $astro->hasApiKey(),
+            'pdfTemplateReady' => $templateReady,
             'pdfReady' => $pdfReady,
-            // Download recalculates natal data; only needs API + template.
+            // Download recalculates natal data; needs API + template + embed backends.
             'canDownloadPdf' => $astro->hasApiKey() && $pdfReady,
         ]);
     }
@@ -91,6 +95,10 @@ final class NatalController extends Controller
         }
         if (!$report->templateExists()) {
             $this->pdfError($this->t('carta.pdf_missing'), $form);
+            return;
+        }
+        if (!ChartSvgEmbedder::environmentReady()) {
+            $this->pdfError($this->t('carta.pdf_embed_deps'), $form);
             return;
         }
 
@@ -139,7 +147,9 @@ final class NatalController extends Controller
             'secondaryBodies' => [],
             'error' => $message,
             'apiReady' => (new AstroService($this->config))->hasApiKey(),
-            'pdfReady' => (new NatalReportPdfService($this->config))->templateExists(),
+            'pdfTemplateReady' => (new NatalReportPdfService($this->config))->templateExists(),
+            'pdfReady' => (new NatalReportPdfService($this->config))->templateExists()
+                && ChartSvgEmbedder::environmentReady(),
             'canDownloadPdf' => false,
         ], 422);
     }

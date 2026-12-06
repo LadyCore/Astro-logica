@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Services\AstroService;
 use App\Services\TransitReportPdfService;
 use App\Support\BirthForm;
+use App\Support\ChartSvgEmbedder;
 use App\Support\PlanetMeanings;
 
 final class TransitController extends Controller
@@ -56,7 +57,9 @@ final class TransitController extends Controller
             }
         }
 
-        $pdfReady = (new TransitReportPdfService($this->config))->templateExists();
+        $templateReady = (new TransitReportPdfService($this->config))->templateExists();
+        $embedReady = ChartSvgEmbedder::environmentReady();
+        $pdfReady = $templateReady && $embedReady;
 
         $this->view('cartas/transitos', [
             'title' => $this->t('transit.title'),
@@ -70,6 +73,7 @@ final class TransitController extends Controller
             'secondaryBodies' => $secondaryBodies,
             'error' => $error,
             'apiReady' => $astro->hasApiKey(),
+            'pdfTemplateReady' => $templateReady,
             'pdfReady' => $pdfReady,
             'canDownloadPdf' => $astro->hasApiKey() && $pdfReady,
         ]);
@@ -94,6 +98,10 @@ final class TransitController extends Controller
         }
         if (!$report->templateExists()) {
             $this->pdfError($this->t('transit.pdf_missing'), $form);
+            return;
+        }
+        if (!ChartSvgEmbedder::environmentReady()) {
+            $this->pdfError($this->t('transit.pdf_embed_deps'), $form);
             return;
         }
 
@@ -147,7 +155,9 @@ final class TransitController extends Controller
             'secondaryBodies' => [],
             'error' => $message,
             'apiReady' => (new AstroService($this->config))->hasApiKey(),
-            'pdfReady' => (new TransitReportPdfService($this->config))->templateExists(),
+            'pdfTemplateReady' => (new TransitReportPdfService($this->config))->templateExists(),
+            'pdfReady' => (new TransitReportPdfService($this->config))->templateExists()
+                && ChartSvgEmbedder::environmentReady(),
             'canDownloadPdf' => false,
         ], 422);
     }

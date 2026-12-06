@@ -32,27 +32,44 @@ FREE_ASTRO_API_KEY=tu_api_key_aqui
 
 Never put the key in browser / `NEXT_PUBLIC_*` / client JS. Docs map: https://www.freeastroapi.com/llms.txt — Cielo del día uses `POST /api/v1/ephemeris/calculate`. Empty key → local mock + **Datos demo · sin API key**.
 
-## Natal PDF report
+## PDF chart reports (natal / solar / transits)
 
-Carta Astral can download a PDF stamped onto a Canva template (FPDI + TCPDF).
+Carta Astral, Revolución Solar, and Tránsitos download PDFs stamped onto Canva templates (FPDI + TCPDF). Chart wheels come from FreeAstroAPI as SVG and are embedded via `App\Support\ChartSvgEmbedder`.
 
-1. Export **REPORTE CN .pdf** from Canva.
-2. Place it at `storage/templates/reporte-cn.pdf` (overwrite the starter PDF).
-3. Tune overlay coordinates in `config/natal_report.php` (mm from top-left).
-4. On **Carta Astral**, use **Descargar reporte PDF** (POST `/carta-astral/pdf`).
+### Runtime deps (required on every VM / tunnel)
 
-Code: `app/Services/NatalReportPdfService.php` + `NatalController::pdf()`.
+At least **one** embed backend must be present or PDF download fails loudly (no blank-chart placeholder):
 
-## Transits PDF report
+| Backend | Package | Role |
+| --- | --- | --- |
+| **php-xml** (`xml_parser_create`) | `php-xml` / `php8.x-xml` | TCPDF `ImageSVG` fallback — **install this on every host** |
+| `rsvg-convert` | `librsvg2-bin` | Preferred SVG→PNG rasterizer |
+| `pymupdf` | `pip install pymupdf` | Optional sharper rasterizer |
+| Imagick | `php-imagick` | Optional rasterizer |
 
-Tránsitos can download a PDF stamped onto Euge’s Canva template (same criteria as natal).
+Also: writable `storage/cache`, Composer deps (`composer install`), and Canva templates under `storage/templates/`.
 
-1. Export **TRANSITOS.pdf** from Canva.
-2. Place it at `storage/templates/transitos.pdf`.
-3. Tune overlay coordinates in `config/transit_report.php` (mm from top-left).
-4. On **Tránsitos**, use **Descargar reporte PDF** (POST `/transitos/pdf`).
+```bash
+# Debian/Ubuntu (new tunnel / cloud agent image)
+sudo apt-get install -y php-cli php-curl php-mbstring php-xml librsvg2-bin
+composer install
+pip install pymupdf   # optional
 
-Code: `app/Services/TransitReportPdfService.php` + `TransitController::pdf()`.
+# Verify before serving
+php scripts/doctor-pdf.php
+```
+
+`composer.json` requires `ext-xml`. If `doctor-pdf.php` exits 1, fix packages and restart PHP / the tunnel process.
+
+### Templates + downloads
+
+| Report | Template | Config | POST |
+| --- | --- | --- | --- |
+| Carta natal | `storage/templates/reporte-cn.pdf` | `config/natal_report.php` | `/carta-astral/pdf` |
+| Revolución solar | `storage/templates/revolucion-solar.pdf` | `config/solar_report.php` | `/revolucion-solar/pdf` |
+| Tránsitos | `storage/templates/transitos.pdf` | `config/transit_report.php` | `/transitos/pdf` |
+
+Shared embedder: `app/Support/ChartSvgEmbedder.php`. Services: `NatalReportPdfService`, `SolarReportPdfService`, `TransitReportPdfService`.
 
 ## Architecture
 

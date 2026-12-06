@@ -1,5 +1,16 @@
 # Plantillas PDF
 
+## Runtime (chart embed)
+
+PDF page 3 needs a FreeAstroAPI chart SVG **and** a host that can stamp it.
+
+Required on every environment (see root `README.md` + `php scripts/doctor-pdf.php`):
+
+- **`php-xml`** so `xml_parser_create` exists (TCPDF ImageSVG fallback)
+- and/or **`librsvg2-bin`** (`rsvg-convert`) / **pymupdf** / **php-imagick**
+
+Without these, downloads fail with an explicit deps message instead of a chartless PDF.
+
 ## Carta Natal (Canva)
 
 Archivo activo:
