@@ -628,40 +628,6 @@ body.page-hoy .site-header {
   margin-top: 0.85rem;
 }
 
-.chart-ascendant {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.45rem 0.85rem;
-  margin: 0.85rem 0 0;
-  padding: 0.7rem 0.95rem;
-  border-left: 2px solid var(--gold);
-  background: color-mix(in srgb, var(--gold) 8%, transparent);
-  color: var(--text);
-  font-size: 1.02rem;
-  line-height: 1.35;
-}
-
-.chart-ascendant-label {
-  font-family: "Cormorant Garamond", serif;
-  font-size: 1.15rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--gold-bright);
-}
-
-.chart-ascendant-value {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--text);
-}
-
-.chart-ascendant-degree {
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .planet-card.is-angle {
   border-color: color-mix(in srgb, var(--gold) 55%, var(--border));
   background: color-mix(in srgb, var(--gold) 7%, var(--card-bg));
