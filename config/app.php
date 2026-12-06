@@ -27,6 +27,9 @@ return [
         'base_url' => rtrim((string) $env('FREEASTROAPI_BASE_URL', 'https://api.freeastroapi.com'), '/'),
         'api_key' => $apiKey ? (string) $apiKey : null,
         'timeout' => 20,
+        // Chart SVG endpoints are heavier (solar/transit) and rate-limited; allow longer waits + retries.
+        'svg_timeout' => (int) $env('ASTRO_SVG_TIMEOUT', 45),
+        'svg_retries' => (int) $env('ASTRO_SVG_RETRIES', 3),
         'ephemeris_path' => '/api/v1/ephemeris/calculate',
         'natal_path' => '/api/v1/natal/calculate',
         'chart_svg_path' => '/api/v1/natal/chart/',

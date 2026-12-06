@@ -349,22 +349,7 @@ final class AstroService
             'chart_config' => $this->chartConfigForPreset($preset),
         ]);
 
-        try {
-            $svg = $this->requestSvg($path, $payload);
-        } catch (\Throwable $e) {
-            if (!empty($this->config['debug'])) {
-                error_log('[AstroService] birth chart SVG failed: ' . $e->getMessage());
-            }
-            return null;
-        }
-
-        if ($svg === '') {
-            return null;
-        }
-
-        $ttl = (int) ($this->config['astro_api']['chart_cache_seconds'] ?? 900);
-        $this->writeChartCache($cacheKey, $svg, $ttl);
-        return $svg;
+        return $this->fetchChartSvg($path, $payload, $cacheKey, 'birth chart SVG');
     }
 
     /**
@@ -410,22 +395,7 @@ final class AstroService
             $payload['solar_return_lng'] = (float) $natal['lng'];
         }
 
-        try {
-            $svg = $this->requestSvg($path, $payload);
-        } catch (\Throwable $e) {
-            if (!empty($this->config['debug'])) {
-                error_log('[AstroService] solar return SVG failed: ' . $e->getMessage());
-            }
-            return null;
-        }
-
-        if ($svg === '') {
-            return null;
-        }
-
-        $ttl = (int) ($api['chart_cache_seconds'] ?? 900);
-        $this->writeChartCache($cacheKey, $svg, $ttl);
-        return $svg;
+        return $this->fetchChartSvg($path, $payload, $cacheKey, 'solar return SVG');
     }
 
     /**
@@ -479,22 +449,7 @@ final class AstroService
             $payload['current_lng'] = (float) $api['sky_lng'];
         }
 
-        try {
-            $svg = $this->requestSvg($path, $payload);
-        } catch (\Throwable $e) {
-            if (!empty($this->config['debug'])) {
-                error_log('[AstroService] transit chart SVG failed: ' . $e->getMessage());
-            }
-            return null;
-        }
-
-        if ($svg === '') {
-            return null;
-        }
-
-        $ttl = (int) ($api['chart_cache_seconds'] ?? 900);
-        $this->writeChartCache($cacheKey, $svg, $ttl);
-        return $svg;
+        return $this->fetchChartSvg($path, $payload, $cacheKey, 'transit chart SVG');
     }
 
     /**
@@ -803,46 +758,110 @@ final class AstroService
     }
 
     /**
+     * Fetch chart SVG with retries + stale-cache fallback (shared by natal/solar/transit).
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function fetchChartSvg(string $path, array $payload, string $cacheKey, string $label): ?string
+    {
+        try {
+            $svg = $this->requestSvg($path, $payload);
+        } catch (\Throwable $e) {
+            if (!empty($this->config['debug'])) {
+                error_log('[AstroService] ' . $label . ' failed: ' . $e->getMessage());
+            }
+            // Prefer a slightly stale wheel over a blank PDF chart page.
+            $stale = $this->readChartCache($cacheKey, allowExpired: true);
+            if ($stale !== null) {
+                return $stale;
+            }
+            return null;
+        }
+
+        if ($svg === '') {
+            $stale = $this->readChartCache($cacheKey, allowExpired: true);
+            return $stale;
+        }
+
+        $ttl = (int) ($this->config['astro_api']['chart_cache_seconds'] ?? 900);
+        $this->writeChartCache($cacheKey, $svg, $ttl);
+        return $svg;
+    }
+
+    /**
      * @param array<string, mixed> $payload
      */
     private function requestSvg(string $endpoint, array $payload): string
     {
-        $result = $this->curlPost($endpoint, $payload, 'image/svg+xml, application/json');
-        if ($result['http_code'] !== 200 || $result['body'] === '') {
-            throw new RuntimeException(
-                ($result['error'] !== '' ? $result['error'] : 'Chart SVG request failed')
-                . ' (HTTP ' . $result['http_code'] . ')'
+        $attempts = max(1, (int) ($this->config['astro_api']['svg_retries'] ?? 3));
+        $lastError = 'Chart SVG request failed';
+
+        for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+            $result = $this->curlPost(
+                $endpoint,
+                $payload,
+                'image/svg+xml, application/json',
+                $this->chartSvgTimeout(),
             );
-        }
+            $code = $result['http_code'];
+            $body = $result['body'];
 
-        $body = $result['body'];
-        if (str_contains($body, '<svg')) {
-            // Strip XML declaration / scripts if present; keep the SVG fragment.
-            if (preg_match('/<svg\b.*<\/svg>/is', $body, $m)) {
-                return $m[0];
-            }
-            return $body;
-        }
-
-        $decoded = json_decode($body, true);
-        if (is_array($decoded)) {
-            foreach (['svg', 'data', 'chart'] as $key) {
-                if (isset($decoded[$key]) && is_string($decoded[$key]) && str_contains($decoded[$key], '<svg')) {
-                    return $decoded[$key];
+            if ($code === 200 && $body !== '') {
+                if (str_contains($body, '<svg')) {
+                    // Prefer a non-greedy extract; fall back to full body if PCRE balks on large SVGs.
+                    if (preg_match('/<svg\b[\s\S]*?<\/svg>/i', $body, $m)) {
+                        return $m[0];
+                    }
+                    return $body;
                 }
+
+                $decoded = json_decode($body, true);
+                if (is_array($decoded)) {
+                    foreach (['svg', 'data', 'chart'] as $key) {
+                        $value = $decoded[$key] ?? null;
+                        if (is_string($value) && str_contains($value, '<svg')) {
+                            return $value;
+                        }
+                        // Some responses wrap SVG as data:image/svg+xml;base64,...
+                        if (is_string($value) && preg_match('/^data:image\/svg\+xml;base64,(.+)$/s', $value, $bm)) {
+                            $decodedSvg = base64_decode($bm[1], true);
+                            if (is_string($decodedSvg) && str_contains($decodedSvg, '<svg')) {
+                                return $decodedSvg;
+                            }
+                        }
+                    }
+                    $msg = $decoded['message'] ?? $decoded['error'] ?? 'Unexpected chart response';
+                    $lastError = is_string($msg) ? $msg : 'Unexpected chart response';
+                } else {
+                    $lastError = 'Chart endpoint did not return SVG.';
+                }
+            } else {
+                $lastError = ($result['error'] !== '' ? $result['error'] : 'Chart SVG request failed')
+                    . ' (HTTP ' . $code . ')';
             }
-            $msg = $decoded['message'] ?? $decoded['error'] ?? 'Unexpected chart response';
-            throw new RuntimeException(is_string($msg) ? $msg : 'Unexpected chart response');
+
+            $retryable = $code === 0 || $code === 408 || $code === 429 || $code >= 500;
+            if (!$retryable || $attempt >= $attempts) {
+                break;
+            }
+            // FreeAstroAPI soft rate-limit: 1.5s, 3s, …
+            usleep(1_500_000 * $attempt);
         }
 
-        throw new RuntimeException('Chart endpoint did not return SVG.');
+        throw new RuntimeException($lastError);
+    }
+
+    private function chartSvgTimeout(): int
+    {
+        return (int) ($this->config['astro_api']['svg_timeout']
+            ?? max(45, (int) ($this->config['astro_api']['timeout'] ?? 20)));
     }
 
     /**
      * @param array<string, mixed> $payload
      * @return array{http_code:int,body:string,error:string}
      */
-    private function curlPost(string $endpoint, array $payload, string $accept): array
+    private function curlPost(string $endpoint, array $payload, string $accept, ?int $timeout = null): array
     {
         $url = str_starts_with($endpoint, 'http')
             ? $endpoint
@@ -853,7 +872,7 @@ final class AstroService
             return ['http_code' => 0, 'body' => '', 'error' => 'No se pudo iniciar cURL'];
         }
 
-        $timeout = (int) ($this->config['astro_api']['timeout'] ?? 20);
+        $timeout ??= (int) ($this->config['astro_api']['timeout'] ?? 20);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,
@@ -883,14 +902,19 @@ final class AstroService
         return dirname(__DIR__, 2) . '/storage/cache';
     }
 
-    private function readChartCache(string $fileName): ?string
+    private function readChartCache(string $fileName, bool $allowExpired = false): ?string
     {
         $path = $this->chartCacheDir() . '/' . $fileName;
         if (!is_readable($path)) {
             return null;
         }
         $ttl = (int) ($this->config['astro_api']['chart_cache_seconds'] ?? 900);
-        if ($ttl > 0 && (time() - (int) filemtime($path)) > $ttl) {
+        $age = time() - (int) filemtime($path);
+        if (!$allowExpired && $ttl > 0 && $age > $ttl) {
+            return null;
+        }
+        // Hard ceiling for stale recovery: 6 hours (same as sky cache).
+        if ($allowExpired && $age > 21600) {
             return null;
         }
         $svg = file_get_contents($path);

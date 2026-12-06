@@ -112,8 +112,15 @@ final class SolarController extends Controller
                 throw new \RuntimeException($this->t('api.chart_missing'));
             }
             // Respect FreeAstroAPI soft rate-limit between solar JSON and SVG.
-            usleep(1_100_000);
+            usleep(2_000_000);
             $chartSvg = $astro->getSolarReturnChartSvg($payload, $year, 'ivory-ink');
+            if ($chartSvg === null || !str_contains($chartSvg, '<svg')) {
+                usleep(2_500_000);
+                $chartSvg = $astro->getSolarReturnChartSvg($payload, $year, 'ivory-ink');
+            }
+            if ($chartSvg === null || !str_contains($chartSvg, '<svg')) {
+                throw new \RuntimeException($this->t('api.chart_missing'));
+            }
             $report->download($payload, $ordered, $locale, $chartSvg, $year);
             exit;
         } catch (\Throwable $e) {
