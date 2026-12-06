@@ -38,6 +38,8 @@ return [
         'transits_path' => '/api/v1/transits/calculate',
         'solar_return_path' => '/api/v1/western/solar/calculate',
         'daily_sign_path' => '/api/v2/horoscope/daily/sign',
+        'western_chat_path' => '/api/v2/western/chat',
+        'chat_timeout' => (int) $env('ASTRO_CHAT_TIMEOUT', 60),
         'bodies' => [
             'Sun', 'Moon', 'Mercury', 'Venus', 'Mars',
             'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto',

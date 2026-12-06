@@ -601,6 +601,52 @@ final class AstroService
     }
 
     /**
+     * Hosted Western AI Chat — FreeAstroAPI /api/v2/western/chat
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    public function westernChat(array $payload, ?string $idempotencyKey = null): array
+    {
+        if (!$this->hasApiKey()) {
+            return ['error' => true, 'message' => 'Falta FREE_ASTRO_API_KEY'];
+        }
+
+        $path = (string) ($this->config['astro_api']['western_chat_path'] ?? '/api/v2/western/chat');
+        $timeout = (int) ($this->config['astro_api']['chat_timeout'] ?? 60);
+        $headers = [];
+        if (is_string($idempotencyKey) && $idempotencyKey !== '') {
+            $headers[] = 'Idempotency-Key: ' . $idempotencyKey;
+        }
+
+        $result = $this->curlPost($path, $payload, 'application/json', $timeout, $headers);
+        if ($result['http_code'] !== 200 || $result['body'] === '') {
+            $detail = '';
+            if ($result['body'] !== '') {
+                $decoded = json_decode($result['body'], true);
+                if (is_array($decoded)) {
+                    $detail = is_string($decoded['detail'] ?? null)
+                        ? (string) $decoded['detail']
+                        : (is_string($decoded['message'] ?? null) ? (string) $decoded['message'] : '');
+                }
+            }
+            $base = $detail !== ''
+                ? $detail
+                : ($result['error'] !== '' ? $result['error'] : 'Error al consultar el chat');
+            return [
+                'error' => true,
+                'message' => $base,
+                'http_code' => $result['http_code'],
+            ];
+        }
+
+        $data = json_decode($result['body'], true);
+        return is_array($data)
+            ? $data
+            : ['error' => true, 'message' => 'Respuesta inválida', 'http_code' => $result['http_code']];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function svgRenderOptions(string $preset): array
@@ -859,10 +905,16 @@ final class AstroService
 
     /**
      * @param array<string, mixed> $payload
+     * @param list<string> $extraHeaders
      * @return array{http_code:int,body:string,error:string}
      */
-    private function curlPost(string $endpoint, array $payload, string $accept, ?int $timeout = null): array
-    {
+    private function curlPost(
+        string $endpoint,
+        array $payload,
+        string $accept,
+        ?int $timeout = null,
+        array $extraHeaders = [],
+    ): array {
         $url = str_starts_with($endpoint, 'http')
             ? $endpoint
             : $this->baseUrl . $endpoint;
@@ -873,14 +925,20 @@ final class AstroService
         }
 
         $timeout ??= (int) ($this->config['astro_api']['timeout'] ?? 20);
+        $headers = [
+            'Content-Type: application/json',
+            'Accept: ' . $accept,
+            'x-api-key: ' . $this->apiKey,
+        ];
+        foreach ($extraHeaders as $header) {
+            if (is_string($header) && $header !== '') {
+                $headers[] = $header;
+            }
+        }
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,
-            CURLOPT_HTTPHEADER => [
-                'Content-Type: application/json',
-                'Accept: ' . $accept,
-                'x-api-key: ' . $this->apiKey,
-            ],
+            CURLOPT_HTTPHEADER => $headers,
             CURLOPT_POSTFIELDS => json_encode($payload, JSON_THROW_ON_ERROR),
             CURLOPT_TIMEOUT => $timeout,
         ]);

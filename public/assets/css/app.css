@@ -624,8 +624,21 @@ body.page-hoy .site-header {
   margin-top: 0.75rem;
 }
 
-.page-cartas .planet-grid-outer {
-  margin-top: 0.85rem;
+.page-cartas .chart-interp .planet-grid {
+  /* Single packed flow for Asc + planets (no primary/outer split gaps). */
+  margin-bottom: 0.75rem;
+}
+
+.planet-card.is-angle {
+  border-color: color-mix(in srgb, var(--gold) 55%, var(--border));
+  background: color-mix(in srgb, var(--gold) 7%, var(--card-bg));
+}
+
+.planet-glyph.is-asc {
+  font-family: "Cormorant Garamond", serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 @media (max-width: 900px) {
@@ -1853,5 +1866,316 @@ body.page-home #main {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* —— Hosted AI Chat (FAB + compact corner popover) —— */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.astro-chat {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 60;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+}
+
+.astro-chat > * {
+  pointer-events: auto;
+}
+
+.astro-chat-fab {
+  position: relative;
+  z-index: 2;
+  width: 3.35rem;
+  height: 3.35rem;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  background:
+    radial-gradient(circle at 30% 28%, color-mix(in srgb, var(--gold-bright) 35%, transparent), transparent 55%),
+    linear-gradient(160deg, color-mix(in srgb, var(--nebula-lift) 92%, #000), var(--ink));
+  color: var(--gold-bright);
+  cursor: pointer;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--gold) 18%, transparent),
+    0 10px 24px rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+  transition: transform 0.35s var(--ease), border-color 0.25s var(--ease), color 0.25s var(--ease);
+}
+
+.astro-chat-fab:hover,
+.astro-chat.is-open .astro-chat-fab {
+  transform: translateY(-2px) scale(1.04);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.astro-chat-fab.is-enter {
+  animation: astro-chat-fab-enter 1.45s cubic-bezier(0.22, 1.4, 0.36, 1) 1;
+}
+
+.astro-chat-fab-glow {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--gold) 28%, transparent), transparent 70%);
+  opacity: 0.55;
+  animation: astro-chat-pulse 2.8s var(--ease) infinite;
+  pointer-events: none;
+}
+
+.astro-chat-fab-icon {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes astro-chat-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.96); }
+  50% { opacity: 0.7; transform: scale(1.05); }
+}
+
+@keyframes astro-chat-fab-enter {
+  0% { transform: translateY(28px) scale(0.55); opacity: 0; }
+  28% { transform: translateY(-22px) scale(1.22); opacity: 1; }
+  44% { transform: translateY(10px) scale(0.9); }
+  58% { transform: translateY(-14px) scale(1.14); }
+  72% { transform: translateY(5px) scale(0.96); }
+  86% { transform: translateY(-6px) scale(1.05); }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+/* Invisible click-catcher only while open — no dim overlay on the chart */
+.astro-chat-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: transparent;
+}
+
+.astro-chat-backdrop[hidden],
+.astro-chat-panel[hidden] {
+  display: none !important;
+}
+
+.astro-chat-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(3.35rem + 0.75rem);
+  z-index: 1;
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: min(28rem, calc(100dvh - 6.5rem));
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.9rem 0.95rem 1rem;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--nebula-lift) 92%, transparent), var(--ink) 55%),
+    var(--void);
+  border: 1px solid var(--gold-line);
+  border-radius: 0.85rem;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
+  transform-origin: bottom right;
+  animation: astro-chat-pop 0.28s var(--ease);
+}
+
+@keyframes astro-chat-pop {
+  from { transform: translateY(0.55rem) scale(0.96); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.astro-chat-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.astro-chat-title {
+  font-family: var(--font-display);
+  font-size: 1.28rem;
+  font-weight: 600;
+  color: var(--gold-bright);
+  margin: 0;
+  letter-spacing: 0.02em;
+}
+
+.astro-chat-sub {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.astro-chat-close {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.45rem;
+  line-height: 1;
+  width: 1.9rem;
+  height: 1.9rem;
+  cursor: pointer;
+  border-radius: 0.35rem;
+  flex-shrink: 0;
+}
+
+.astro-chat-close:hover {
+  color: var(--gold-bright);
+  border-color: var(--gold-line);
+}
+
+.astro-chat-quota {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.astro-chat-quota.is-limited {
+  color: var(--rx);
+}
+
+.astro-chat-messages {
+  flex: 1;
+  min-height: 7rem;
+  max-height: 14rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding-right: 0.15rem;
+  scrollbar-color: var(--gold-dim) transparent;
+}
+
+.astro-chat-bubble {
+  max-width: 94%;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.55rem;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+.astro-chat-bubble.is-assistant {
+  align-self: flex-start;
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+  color: var(--cream);
+}
+
+.astro-chat-bubble.is-user {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--nebula-lift) 80%, #000);
+  border: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
+  color: var(--cream);
+}
+
+.astro-chat-status {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.astro-chat-status.is-loading {
+  color: var(--gold);
+}
+
+.astro-chat-status.is-error {
+  color: #e8a090;
+}
+
+.astro-chat-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.45rem;
+  align-items: end;
+}
+
+.astro-chat-input {
+  width: 100%;
+  resize: none;
+  min-height: 2.6rem;
+  max-height: 5.5rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--gold-line);
+  background: color-mix(in srgb, var(--void) 70%, transparent);
+  color: var(--cream);
+  font: inherit;
+  font-size: 0.9rem;
+  grid-column: 1 / -1;
+}
+
+.astro-chat-input:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 22%, transparent);
+}
+
+.astro-chat-input:disabled {
+  opacity: 0.55;
+}
+
+.astro-chat-send {
+  justify-self: end;
+  grid-column: 2;
+  min-width: 5.5rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  background: color-mix(in srgb, var(--gold) 18%, transparent);
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+
+.astro-chat-send:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gold) 28%, transparent);
+  border-color: var(--gold);
+}
+
+.astro-chat-send:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+[data-theme="light"] .astro-chat-panel {
+  background: linear-gradient(180deg, #f7f1e6, #efe6d4);
+}
+
+[data-theme="light"] .astro-chat-bubble.is-assistant {
+  background: color-mix(in srgb, var(--gold) 12%, #fff);
+  color: var(--cream);
+}
+
+[data-theme="light"] .astro-chat-status.is-error {
+  color: #8f2b23;
+}
+
+@media (max-width: 640px) {
+  .astro-chat {
+    right: 0.85rem;
+    bottom: 0.85rem;
+  }
+
+  .astro-chat-panel {
+    width: min(22.5rem, calc(100vw - 1.5rem));
+    max-height: min(70dvh, calc(100dvh - 5.75rem));
   }
 }

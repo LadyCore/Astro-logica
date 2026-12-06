@@ -30,6 +30,9 @@ $routes = [
 
     'GET /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
     'POST /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
+
+    // Hosted AI Chat proxy (key stays server-side)
+    'POST /api/chat' => [\App\Controllers\ChatController::class, 'ask'],
 ];
 
 $key = $method . ' ' . $uri;

@@ -1,0 +1,195 @@
+<?php
+/**
+ * Floating Hosted AI Chat — only after a chart result is visible.
+ * Starts closed: astral FAB only; panel opens solely on FAB tap (never auto-open).
+ *
+ * @var array<string, mixed>|null $form
+ * @var string|null $chartSvg
+ * @var string|null $mode
+ * @var list<\App\Models\PlanetPosition> $primaryBodies
+ * @var list<\App\Models\PlanetPosition> $secondaryBodies
+ * @var callable(string, array=): string $t
+ * @var string $lang
+ */
+
+use App\Support\BirthForm;
+use App\Support\ChatQuota;
+
+if (empty($chartSvg) || !is_array($form ?? null)) {
+    return;
+}
+
+$mode = (string) ($mode ?? 'carta-astral');
+$chartType = match ($mode) {
+    'revolucion-solar' => 'solar',
+    'transitos' => 'transit',
+    default => 'natal',
+};
+
+$profile = BirthForm::toBirthPayload($form);
+// Full FreeAstroAPI chat profile (docs): date + time + place/coords/tz.
+// When "hora conocida" is set, never omit hour/minute and force time_known true.
+$timeKnown = !array_key_exists('time_known', $profile) || (bool) $profile['time_known'];
+$chatProfile = [
+    'name' => (string) ($profile['name'] ?? ''),
+    'year' => (int) ($profile['year'] ?? 0),
+    'month' => (int) ($profile['month'] ?? 0),
+    'day' => (int) ($profile['day'] ?? 0),
+    'hour' => (int) ($profile['hour'] ?? 12),
+    'minute' => (int) ($profile['minute'] ?? 0),
+    'time_known' => $timeKnown,
+    'city' => (string) ($profile['city'] ?? ''),
+    'lat' => (float) ($profile['lat'] ?? 0),
+    'lng' => (float) ($profile['lng'] ?? 0),
+    'tz_str' => (string) ($profile['tz_str'] ?? ''),
+    'house_system' => 'placidus',
+    'zodiac_type' => 'tropical',
+];
+if ($timeKnown) {
+    $chatProfile['time_known'] = true;
+}
+
+/** @param list<\App\Models\PlanetPosition> $bodies */
+$serializeBodies = static function (array $bodies): array {
+    $out = [];
+    foreach ($bodies as $body) {
+        if (!($body instanceof \App\Models\PlanetPosition)) {
+            continue;
+        }
+        $out[] = [
+            'id' => $body->id,
+            'name' => $body->name,
+            'sign' => $body->sign,
+            'sign_id' => $body->signId,
+            'degree' => $body->degreeFormatted(),
+            'retrograde' => $body->retrograde,
+        ];
+    }
+    return $out;
+};
+
+$primaryBodies = is_array($primaryBodies ?? null) ? $primaryBodies : [];
+$secondaryBodies = is_array($secondaryBodies ?? null) ? $secondaryBodies : [];
+$placements = array_merge(
+    $serializeBodies($primaryBodies),
+    $serializeBodies($secondaryBodies),
+);
+
+$chatChart = [
+    'type' => $chartType,
+    'label' => match ($chartType) {
+        'solar' => $t('chat.chart.solar'),
+        'transit' => $t('chat.chart.transit'),
+        default => $t('chat.chart.natal'),
+    },
+    'placements' => $placements,
+];
+
+if ($chartType === 'solar') {
+    $chatChart['solar_year'] = (int) ($form['solar_year'] ?? date('Y'));
+    $chatChart['return_city'] = (string) ($form['return_city'] ?? $form['current_city'] ?? $form['city'] ?? '');
+    $chatChart['return_lat'] = (float) ($form['return_lat'] ?? $form['current_lat'] ?? $form['lat'] ?? 0);
+    $chatChart['return_lng'] = (float) ($form['return_lng'] ?? $form['current_lng'] ?? $form['lng'] ?? 0);
+}
+
+if ($chartType === 'transit') {
+    $chatChart['transit_date'] = (string) ($form['transit_date'] ?? '');
+    $chatChart['current_city'] = (string) ($form['current_city'] ?? '');
+    $chatChart['current_lat'] = (float) ($form['current_lat'] ?? 0);
+    $chatChart['current_lng'] = (float) ($form['current_lng'] ?? 0);
+}
+
+$quota = ChatQuota::status(null, (string) ($chatProfile['name'] ?? ''));
+$welcomeKey = match ($chartType) {
+    'solar' => 'chat.welcome.solar',
+    'transit' => 'chat.welcome.transit',
+    default => 'chat.welcome.natal',
+};
+$i18nPayload = [
+    'open' => $t('chat.open'),
+    'title' => $t('chat.title'),
+    'sub' => $t('chat.sub'),
+    'placeholder' => $t('chat.placeholder'),
+    'send' => $t('chat.send'),
+    'close' => $t('chat.close'),
+    'loading' => $t('chat.loading'),
+    'error' => $t('chat.error'),
+    'limit' => $t('chat.limit'),
+    'remaining' => $t('chat.remaining'),
+    'welcome' => $t($welcomeKey),
+];
+$boot = [
+    'endpoint' => '/api/chat',
+    'locale' => $lang ?? 'es',
+    'profile' => $chatProfile,
+    'chart' => $chatChart,
+    'person_key' => $quota['person_key'] ?? ChatQuota::normalizePersonKey((string) ($chatProfile['name'] ?? '')),
+    'limit' => ChatQuota::MAX_QUERIES,
+    'used' => $quota['used'],
+    'remaining' => $quota['remaining'],
+    'i18n' => $i18nPayload,
+];
+?>
+<div
+  id="astro-chat-root"
+  class="astro-chat"
+  data-boot="<?= htmlspecialchars(json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8') ?>"
+  hidden
+>
+  <button
+    type="button"
+    class="astro-chat-fab"
+    id="astro-chat-open"
+    aria-expanded="false"
+    aria-controls="astro-chat-panel"
+    title="<?= htmlspecialchars($t('chat.open'), ENT_QUOTES, 'UTF-8') ?>"
+  >
+    <span class="astro-chat-fab-glow" aria-hidden="true"></span>
+    <svg class="astro-chat-fab-icon" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true" fill="none">
+      <path d="M30.5 10.5c-6.2 1.1-10.8 6.6-10.8 13.1 0 7.3 5.9 13.2 13.2 13.2 1.4 0 2.7-.2 4-.6C34.2 40.2 28.5 43 22 43 12.6 43 5 35.4 5 26S12.6 9 22 9c3 0 5.8.8 8.5 2.2z" fill="currentColor" opacity=".92"/>
+      <path d="M36 8l.7 2.1L39 11l-2.3.9L36 14l-.7-2.1L33 11l2.3-.9L36 8zM41 16l.5 1.4L43 18l-1.5.6L41 20l-.5-1.4L39 18l1.5-.6L41 16z" fill="currentColor"/>
+    </svg>
+    <span class="visually-hidden"><?= htmlspecialchars($t('chat.open'), ENT_QUOTES, 'UTF-8') ?></span>
+  </button>
+
+  <div class="astro-chat-backdrop" id="astro-chat-backdrop" hidden></div>
+
+  <aside
+    class="astro-chat-panel"
+    id="astro-chat-panel"
+    role="dialog"
+    aria-modal="false"
+    aria-labelledby="astro-chat-heading"
+    hidden
+  >
+    <header class="astro-chat-header">
+      <div>
+        <h2 id="astro-chat-heading" class="astro-chat-title"><?= htmlspecialchars($t('chat.title'), ENT_QUOTES, 'UTF-8') ?></h2>
+        <p class="astro-chat-sub"><?= htmlspecialchars($t('chat.sub'), ENT_QUOTES, 'UTF-8') ?></p>
+      </div>
+      <button type="button" class="astro-chat-close" id="astro-chat-close" aria-label="<?= htmlspecialchars($t('chat.close'), ENT_QUOTES, 'UTF-8') ?>">
+        <span aria-hidden="true">×</span>
+      </button>
+    </header>
+
+    <p class="astro-chat-quota" id="astro-chat-quota" aria-live="polite"></p>
+    <div class="astro-chat-messages" id="astro-chat-messages" role="log" aria-live="polite"></div>
+    <p class="astro-chat-status" id="astro-chat-status" hidden></p>
+
+    <form class="astro-chat-form" id="astro-chat-form">
+      <label class="visually-hidden" for="astro-chat-input"><?= htmlspecialchars($t('chat.placeholder'), ENT_QUOTES, 'UTF-8') ?></label>
+      <textarea
+        id="astro-chat-input"
+        class="astro-chat-input"
+        rows="2"
+        maxlength="4000"
+        placeholder="<?= htmlspecialchars($t('chat.placeholder'), ENT_QUOTES, 'UTF-8') ?>"
+        required
+      ></textarea>
+      <button type="submit" class="astro-chat-send" id="astro-chat-send">
+        <?= htmlspecialchars($t('chat.send'), ENT_QUOTES, 'UTF-8') ?>
+      </button>
+    </form>
+  </aside>
+</div>
+<script src="/assets/js/chat.js" defer></script>

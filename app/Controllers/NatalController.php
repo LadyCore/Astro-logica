@@ -26,6 +26,7 @@ final class NatalController extends Controller
         $chartSvg = null;
         $primaryBodies = [];
         $secondaryBodies = [];
+        $ascendant = null;
         $error = null;
         $astro = new AstroService($this->config);
 
@@ -38,8 +39,10 @@ final class NatalController extends Controller
                     $payload = BirthForm::toBirthPayload($form);
                     $natal = $astro->getNatalChart($payload);
                     $planets = $natal->payload['planets'] ?? [];
+                    $ascendant = PlanetMeanings::ascendantFromPayload($natal->payload, $locale);
                     $split = PlanetMeanings::splitPrimarySecondary(
-                        PlanetMeanings::positionsFromApi(is_array($planets) ? $planets : [], $locale)
+                        PlanetMeanings::positionsFromApi(is_array($planets) ? $planets : [], $locale),
+                        $ascendant
                     );
                     $primaryBodies = $split['primary'];
                     $secondaryBodies = $split['secondary'];
@@ -106,7 +109,8 @@ final class NatalController extends Controller
             $natal = $astro->getNatalChart($payload);
             $planets = $natal->payload['planets'] ?? [];
             $bodies = PlanetMeanings::positionsFromApi(is_array($planets) ? $planets : [], $locale);
-            $split = PlanetMeanings::splitPrimarySecondary($bodies);
+            $ascendant = PlanetMeanings::ascendantFromPayload($natal->payload, $locale);
+            $split = PlanetMeanings::splitPrimarySecondary($bodies, $ascendant);
             $ordered = array_merge($split['primary'], $split['secondary']);
             if ($ordered === []) {
                 throw new \RuntimeException($this->t('api.chart_missing'));

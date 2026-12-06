@@ -13,6 +13,7 @@ final class PlanetMeanings
 {
     /** @var array<string, string> */
     public const BODY_GLYPH = [
+        'asc' => 'Asc',
         'sun' => '☉', 'moon' => '☽', 'mercury' => '☿', 'venus' => '♀', 'mars' => '♂',
         'jupiter' => '♃', 'saturn' => '♄', 'uranus' => '♅', 'neptune' => '♆', 'pluto' => '♇',
     ];
@@ -25,7 +26,7 @@ final class PlanetMeanings
     ];
 
     /** @var list<string> */
-    public const PRIMARY_IDS = ['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter'];
+    public const PRIMARY_IDS = ['asc', 'sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter'];
 
     /** @var list<string> */
     public const SECONDARY_IDS = ['saturn', 'uranus', 'neptune', 'pluto'];
@@ -37,8 +38,9 @@ final class PlanetMeanings
         'sag' => 'sagittarius', 'cap' => 'capricorn', 'aqu' => 'aquarius', 'pis' => 'pisces',
     ];
 
-    /** @var array<string, string> */
+    /** @var array<string, true> */
     private const BODY_IDS = [
+        'asc' => true,
         'sun' => true, 'moon' => true, 'mercury' => true, 'venus' => true, 'mars' => true,
         'jupiter' => true, 'saturn' => true, 'uranus' => true, 'neptune' => true, 'pluto' => true,
     ];
@@ -75,12 +77,17 @@ final class PlanetMeanings
     public static function bodyName(string $id, string $locale = 'es'): string
     {
         $id = strtolower($id);
+        if ($id === 'ascendant' || $id === 'ascendente') {
+            $id = 'asc';
+        }
         $names = I18n::normalize($locale) === 'en'
             ? [
+                'asc' => 'Ascendant',
                 'sun' => 'Sun', 'moon' => 'Moon', 'mercury' => 'Mercury', 'venus' => 'Venus', 'mars' => 'Mars',
                 'jupiter' => 'Jupiter', 'saturn' => 'Saturn', 'uranus' => 'Uranus', 'neptune' => 'Neptune', 'pluto' => 'Pluto',
             ]
             : [
+                'asc' => 'Ascendente',
                 'sun' => 'Sol', 'moon' => 'Luna', 'mercury' => 'Mercurio', 'venus' => 'Venus', 'mars' => 'Marte',
                 'jupiter' => 'Júpiter', 'saturn' => 'Saturno', 'uranus' => 'Urano', 'neptune' => 'Neptuno', 'pluto' => 'Plutón',
             ];
@@ -130,6 +137,9 @@ final class PlanetMeanings
                 continue;
             }
             $id = strtolower((string) ($row['id'] ?? $row['name'] ?? ''));
+            if ($id === 'ascendant' || $id === 'ascendente') {
+                $id = 'asc';
+            }
             if ($id === '' || !isset(self::BODY_IDS[$id])) {
                 continue;
             }
@@ -149,14 +159,72 @@ final class PlanetMeanings
     }
 
     /**
+     * Ascendant from FreeAstroAPI natal/solar payload (angles_details.asc; house 1 cusp fallback).
+     *
+     * @param array<string, mixed> $payload
+     */
+    public static function ascendantFromPayload(array $payload, string $locale = 'es'): ?PlanetPosition
+    {
+        $detail = null;
+        $anglesDetails = $payload['angles_details'] ?? null;
+        if (is_array($anglesDetails) && is_array($anglesDetails['asc'] ?? null)) {
+            $detail = $anglesDetails['asc'];
+        }
+
+        if ($detail === null) {
+            $houses = $payload['houses'] ?? null;
+            if (is_array($houses)) {
+                foreach ($houses as $house) {
+                    if (!is_array($house)) {
+                        continue;
+                    }
+                    $num = (int) ($house['house'] ?? $house['name'] ?? 0);
+                    if ($num === 1) {
+                        $detail = $house;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if ($detail === null) {
+            return null;
+        }
+
+        $signId = self::normalizeSignId((string) ($detail['sign_id'] ?? $detail['sign'] ?? ''));
+        if ($signId === '') {
+            return null;
+        }
+
+        $degree = (float) ($detail['pos'] ?? $detail['degree_in_sign'] ?? 0);
+        $absPos = isset($detail['abs_pos'])
+            ? (float) $detail['abs_pos']
+            : (isset($payload['angles']['asc']) ? (float) $payload['angles']['asc'] : null);
+
+        return new PlanetPosition(
+            id: 'asc',
+            name: self::bodyName('asc', $locale),
+            sign: self::signName($signId, $locale),
+            signId: $signId,
+            degree: $degree,
+            retrograde: false,
+            absPos: $absPos,
+        );
+    }
+
+    /**
      * @param list<PlanetPosition> $bodies
+     * @param PlanetPosition|null $ascendant Prepend when present and not already in $bodies
      * @return array{primary: list<PlanetPosition>, secondary: list<PlanetPosition>}
      */
-    public static function splitPrimarySecondary(array $bodies): array
+    public static function splitPrimarySecondary(array $bodies, ?PlanetPosition $ascendant = null): array
     {
         $byId = [];
         foreach ($bodies as $body) {
             $byId[strtolower($body->id)] = $body;
+        }
+        if ($ascendant !== null) {
+            $byId['asc'] = $ascendant;
         }
         $primary = [];
         foreach (self::PRIMARY_IDS as $id) {
@@ -179,6 +247,21 @@ final class PlanetMeanings
     private static function interpretationsEs(): array
     {
         return [
+            'asc' => [
+                'aries' => 'Tu Ascendente Aries entra al mundo con impulso: presencia directa y arranque vital.',
+                'taurus' => 'Tu Ascendente Tauro se muestra sereno y sensorial: presencia firme, ritmo propio.',
+                'gemini' => 'Tu Ascendente Géminis dialoga con el entorno: presencia curiosa, mente ágil.',
+                'cancer' => 'Tu Ascendente Cáncer protege y nutre: presencia sensible, nido emocional.',
+                'leo' => 'Tu Ascendente Leo irradia: presencia cálida que necesita verse y crear.',
+                'virgo' => 'Tu Ascendente Virgo observa y afina: presencia útil, detalle consciente.',
+                'libra' => 'Tu Ascendente Libra busca armonía: presencia elegante, puente relacional.',
+                'scorpio' => 'Tu Ascendente Escorpio mira en profundidad: presencia intensa, frontera clara.',
+                'sagittarius' => 'Tu Ascendente Sagitario abre horizonte: presencia aventurera y filosófica.',
+                'capricorn' => 'Tu Ascendente Capricornio sostiene estructura: presencia madura, autoridad serena.',
+                'aquarius' => 'Tu Ascendente Acuario aporta distancia lúcida: presencia original, aire colectivo.',
+                'pisces' => 'Tu Ascendente Piscis filtra lo sutil: presencia empática, umbral poético.',
+                'default' => 'El Ascendente marca cómo entrás al mundo: tu puerta visible al cielo.',
+            ],
             'sun' => [
                 'aries' => 'Vitalidad directa: liderá con autenticidad y movimiento.',
                 'taurus' => 'Estabilidad fértil: construí con paciencia y placer.',
@@ -224,6 +307,21 @@ final class PlanetMeanings
     private static function interpretationsEn(): array
     {
         return [
+            'asc' => [
+                'aries' => 'Your Aries Ascendant meets the world with drive: direct presence and vital start.',
+                'taurus' => 'Your Taurus Ascendant shows as calm and sensory: steady presence, own pace.',
+                'gemini' => 'Your Gemini Ascendant dialogues with the room: curious presence, agile mind.',
+                'cancer' => 'Your Cancer Ascendant protects and nourishes: sensitive presence, emotional nest.',
+                'leo' => 'Your Leo Ascendant radiates: warm presence that needs to be seen and create.',
+                'virgo' => 'Your Virgo Ascendant observes and refines: useful presence, conscious detail.',
+                'libra' => 'Your Libra Ascendant seeks harmony: elegant presence, relational bridge.',
+                'scorpio' => 'Your Scorpio Ascendant looks deep: intense presence, clear boundary.',
+                'sagittarius' => 'Your Sagittarius Ascendant opens horizon: adventurous, philosophical presence.',
+                'capricorn' => 'Your Capricorn Ascendant holds structure: mature presence, quiet authority.',
+                'aquarius' => 'Your Aquarius Ascendant brings lucid distance: original presence, collective air.',
+                'pisces' => 'Your Pisces Ascendant filters the subtle: empathic presence, poetic threshold.',
+                'default' => 'The Ascendant marks how you enter the world: your visible doorway to the sky.',
+            ],
             'sun' => [
                 'aries' => 'Direct vitality: lead with authenticity and movement.',
                 'taurus' => 'Fertile stability: build with patience and pleasure.',

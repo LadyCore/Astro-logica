@@ -245,21 +245,24 @@ final class NatalReportPdfService
             $rx = $body->retrograde ? ' Rx' : '';
             $note = PlanetMeanings::forBody($body, $locale);
 
+            // Name left; sign+degree right-aligned so prose below has clear space.
+            $nameW = $w * 0.42;
+            $metaW = $w - $nameW;
             $pdf->SetTextColor(...$titleColor);
             $pdf->SetFont('dejavusans', 'B', $titleSize);
             $pdf->SetXY($x, $y);
-            $pdf->Cell($w * 0.36, 4.2, sprintf('%s  %s', $glyph, $name), 0, 0, 'L', false, '', 0, false, 'T', 'M');
+            $pdf->Cell($nameW, 4.2, sprintf('%s  %s', $glyph, $name), 0, 0, 'L', false, '', 0, false, 'T', 'M');
 
             $pdf->SetTextColor(...$metaColor);
             $pdf->SetFont('dejavusans', '', $bodySize);
-            $pdf->SetXY($x + ($w * 0.36), $y);
+            $pdf->SetXY($x + $nameW, $y);
             $pdf->Cell(
-                $w * 0.64,
+                $metaW,
                 4.2,
                 trim(sprintf('%s %s  %s%s', $signGlyph, $sign, $degree, $rx)),
                 0,
                 0,
-                'L'
+                'R'
             );
 
             $pdf->SetTextColor(...$noteColor);

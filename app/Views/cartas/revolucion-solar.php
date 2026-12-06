@@ -66,5 +66,6 @@ $canDownloadPdf = $canDownloadPdf ?? false;
   <?php
   $sectionTitle = $t('solar.interp_title');
   require dirname(__DIR__) . '/partials/planet-interpretations.php';
+  require dirname(__DIR__) . '/partials/chat-widget.php';
   ?>
 </section>
