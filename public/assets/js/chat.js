@@ -38,10 +38,6 @@
 
   const fingerprint = ensureFingerprint();
 
-  root.hidden = false;
-  appendMessage("assistant", i18n.welcome || "");
-  syncQuotaUi();
-
   function remaining() {
     return Math.max(0, limit - used);
   }
@@ -139,9 +135,10 @@
   }
 
   function setOpen(open) {
-    if (!panel || !backdrop || !openBtn) return;
+    if (!panel || !openBtn) return;
+    // Never leave the panel visible unless the user explicitly opened it.
     panel.hidden = !open;
-    backdrop.hidden = !open;
+    if (backdrop) backdrop.hidden = !open;
     root.classList.toggle("is-open", open);
     openBtn.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) {
@@ -149,9 +146,16 @@
     }
   }
 
+  // After calculate: show ONLY the closed FAB. Never auto-open the panel.
+  setOpen(false);
+  root.hidden = false;
+  appendMessage("assistant", i18n.welcome || "");
+  syncQuotaUi();
+
   openBtn &&
-    openBtn.addEventListener("click", () => {
-      setOpen(true);
+    openBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setOpen(!root.classList.contains("is-open"));
     });
   closeBtn && closeBtn.addEventListener("click", () => setOpen(false));
   backdrop && backdrop.addEventListener("click", () => setOpen(false));

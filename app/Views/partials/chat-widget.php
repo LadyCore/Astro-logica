@@ -1,6 +1,7 @@
 <?php
 /**
  * Floating Hosted AI Chat — only after a chart result is visible.
+ * Starts closed: astral FAB only; panel opens solely on FAB tap (never auto-open).
  *
  * @var array<string, mixed>|null $form
  * @var string|null $chartSvg
@@ -83,7 +84,7 @@ $boot = [
     class="astro-chat-panel"
     id="astro-chat-panel"
     role="dialog"
-    aria-modal="true"
+    aria-modal="false"
     aria-labelledby="astro-chat-heading"
     hidden
   >

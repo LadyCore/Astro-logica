@@ -1856,7 +1856,7 @@ body.page-home #main {
   }
 }
 
-/* —— Hosted AI Chat (floating, post-result only) —— */
+/* —— Hosted AI Chat (FAB + compact corner popover) —— */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -1869,13 +1869,25 @@ body.page-home #main {
   border: 0;
 }
 
-.astro-chat-fab {
+.astro-chat {
   position: fixed;
   right: 1.25rem;
   bottom: 1.25rem;
   z-index: 60;
-  width: 3.5rem;
-  height: 3.5rem;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+}
+
+.astro-chat > * {
+  pointer-events: auto;
+}
+
+.astro-chat-fab {
+  position: relative;
+  z-index: 2;
+  width: 3.35rem;
+  height: 3.35rem;
   border-radius: 50%;
   border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
   background:
@@ -1885,7 +1897,7 @@ body.page-home #main {
   cursor: pointer;
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--gold) 18%, transparent),
-    0 12px 28px rgba(0, 0, 0, 0.35);
+    0 10px 24px rgba(0, 0, 0, 0.35);
   display: grid;
   place-items: center;
   transition: transform 0.35s var(--ease), border-color 0.25s var(--ease), color 0.25s var(--ease);
@@ -1918,49 +1930,55 @@ body.page-home #main {
   50% { opacity: 0.7; transform: scale(1.05); }
 }
 
+/* Invisible click-catcher only while open — no dim overlay on the chart */
 .astro-chat-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 70;
-  background: rgba(1, 8, 18, 0.55);
-  backdrop-filter: blur(2px);
+  z-index: 0;
+  background: transparent;
+}
+
+.astro-chat-backdrop[hidden],
+.astro-chat-panel[hidden] {
+  display: none !important;
 }
 
 .astro-chat-panel {
-  position: fixed;
-  top: 0;
+  position: absolute;
   right: 0;
-  z-index: 80;
-  width: min(26rem, 100vw);
-  height: 100dvh;
+  bottom: calc(3.35rem + 0.75rem);
+  z-index: 1;
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: min(28rem, calc(100dvh - 6.5rem));
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 1.15rem 1.15rem 1.35rem;
+  gap: 0.55rem;
+  padding: 0.9rem 0.95rem 1rem;
   background:
-    linear-gradient(180deg, color-mix(in srgb, var(--nebula-lift) 88%, transparent), var(--ink) 40%),
+    linear-gradient(180deg, color-mix(in srgb, var(--nebula-lift) 92%, transparent), var(--ink) 55%),
     var(--void);
-  border-left: 1px solid var(--gold-line);
-  box-shadow: -18px 0 48px rgba(0, 0, 0, 0.4);
-  transform: translateX(0);
-  animation: astro-chat-slide 0.35s var(--ease);
+  border: 1px solid var(--gold-line);
+  border-radius: 0.85rem;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
+  transform-origin: bottom right;
+  animation: astro-chat-pop 0.28s var(--ease);
 }
 
-@keyframes astro-chat-slide {
-  from { transform: translateX(100%); opacity: 0.6; }
-  to { transform: translateX(0); opacity: 1; }
+@keyframes astro-chat-pop {
+  from { transform: translateY(0.55rem) scale(0.96); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
 }
 
 .astro-chat-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 
 .astro-chat-title {
   font-family: var(--font-display);
-  font-size: 1.65rem;
+  font-size: 1.28rem;
   font-weight: 600;
   color: var(--gold-bright);
   margin: 0;
@@ -1968,22 +1986,23 @@ body.page-home #main {
 }
 
 .astro-chat-sub {
-  margin: 0.25rem 0 0;
+  margin: 0.15rem 0 0;
   color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.4;
+  font-size: 0.8rem;
+  line-height: 1.35;
 }
 
 .astro-chat-close {
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
-  font-size: 1.6rem;
+  font-size: 1.45rem;
   line-height: 1;
-  width: 2.2rem;
-  height: 2.2rem;
+  width: 1.9rem;
+  height: 1.9rem;
   cursor: pointer;
   border-radius: 0.35rem;
+  flex-shrink: 0;
 }
 
 .astro-chat-close:hover {
@@ -1993,7 +2012,7 @@ body.page-home #main {
 
 .astro-chat-quota {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   color: var(--muted);
   letter-spacing: 0.02em;
 }
@@ -2004,21 +2023,22 @@ body.page-home #main {
 
 .astro-chat-messages {
   flex: 1;
-  min-height: 0;
+  min-height: 7rem;
+  max-height: 14rem;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding-right: 0.25rem;
+  gap: 0.55rem;
+  padding-right: 0.15rem;
   scrollbar-color: var(--gold-dim) transparent;
 }
 
 .astro-chat-bubble {
-  max-width: 92%;
-  padding: 0.75rem 0.9rem;
-  border-radius: 0.65rem;
-  font-size: 0.95rem;
-  line-height: 1.45;
+  max-width: 94%;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.55rem;
+  font-size: 0.88rem;
+  line-height: 1.4;
   white-space: pre-wrap;
 }
 
@@ -2038,7 +2058,7 @@ body.page-home #main {
 
 .astro-chat-status {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: 0.8rem;
   color: var(--muted);
 }
 
@@ -2052,20 +2072,24 @@ body.page-home #main {
 
 .astro-chat-form {
   display: grid;
-  gap: 0.65rem;
+  grid-template-columns: 1fr auto;
+  gap: 0.45rem;
+  align-items: end;
 }
 
 .astro-chat-input {
   width: 100%;
-  resize: vertical;
-  min-height: 3.4rem;
-  max-height: 9rem;
-  padding: 0.7rem 0.85rem;
-  border-radius: 0.5rem;
+  resize: none;
+  min-height: 2.6rem;
+  max-height: 5.5rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.45rem;
   border: 1px solid var(--gold-line);
   background: color-mix(in srgb, var(--void) 70%, transparent);
   color: var(--cream);
   font: inherit;
+  font-size: 0.9rem;
+  grid-column: 1 / -1;
 }
 
 .astro-chat-input:focus {
@@ -2080,13 +2104,15 @@ body.page-home #main {
 
 .astro-chat-send {
   justify-self: end;
-  min-width: 7rem;
-  padding: 0.55rem 1.1rem;
-  border-radius: 0.45rem;
+  grid-column: 2;
+  min-width: 5.5rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.4rem;
   border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
   background: color-mix(in srgb, var(--gold) 18%, transparent);
   color: var(--gold-bright);
   font: inherit;
+  font-size: 0.88rem;
   font-weight: 500;
   cursor: pointer;
   transition: background 0.2s var(--ease), border-color 0.2s var(--ease);
@@ -2106,10 +2132,6 @@ body.page-home #main {
   background: linear-gradient(180deg, #f7f1e6, #efe6d4);
 }
 
-[data-theme="light"] .astro-chat-backdrop {
-  background: rgba(40, 28, 12, 0.35);
-}
-
 [data-theme="light"] .astro-chat-bubble.is-assistant {
   background: color-mix(in srgb, var(--gold) 12%, #fff);
   color: var(--cream);
@@ -2120,12 +2142,13 @@ body.page-home #main {
 }
 
 @media (max-width: 640px) {
-  .astro-chat-fab {
-    right: 1rem;
-    bottom: 1rem;
+  .astro-chat {
+    right: 0.85rem;
+    bottom: 0.85rem;
   }
 
   .astro-chat-panel {
-    width: 100vw;
+    width: min(22.5rem, calc(100vw - 1.5rem));
+    max-height: min(70dvh, calc(100dvh - 5.75rem));
   }
 }
