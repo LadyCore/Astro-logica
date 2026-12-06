@@ -38,7 +38,22 @@ final class ChatController extends Controller
         }
 
         $fingerprint = isset($body['fingerprint']) ? (string) $body['fingerprint'] : null;
-        $quota = ChatQuota::status($fingerprint);
+
+        $astro = new AstroService($this->config);
+        if (!$astro->hasApiKey()) {
+            $this->json(503, ['error' => true, 'message' => $this->t('api.missing')]);
+            return;
+        }
+
+        $profile = $this->normalizeProfile(is_array($body['profile'] ?? null) ? $body['profile'] : []);
+        if ($profile === null) {
+            $this->json(422, ['error' => true, 'message' => $this->t('chat.profile_required')]);
+            return;
+        }
+
+        // Soft 3-query limit scoped by normalized birth-form name.
+        $personName = (string) ($profile['name'] ?? '');
+        $quota = ChatQuota::status($fingerprint, $personName);
         if ($quota['limited']) {
             $this->json(429, [
                 'error' => true,
@@ -50,18 +65,6 @@ final class ChatController extends Controller
                     'limit' => ChatQuota::MAX_QUERIES,
                 ],
             ]);
-            return;
-        }
-
-        $astro = new AstroService($this->config);
-        if (!$astro->hasApiKey()) {
-            $this->json(503, ['error' => true, 'message' => $this->t('api.missing')]);
-            return;
-        }
-
-        $profile = $this->normalizeProfile(is_array($body['profile'] ?? null) ? $body['profile'] : []);
-        if ($profile === null) {
-            $this->json(422, ['error' => true, 'message' => $this->t('chat.profile_required')]);
             return;
         }
 
@@ -134,7 +137,7 @@ final class ChatController extends Controller
             return;
         }
 
-        $after = ChatQuota::consume($fingerprint);
+        $after = ChatQuota::consume($fingerprint, $personName);
 
         $this->json(200, [
             'reply' => $reply,

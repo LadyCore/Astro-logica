@@ -38,7 +38,7 @@ $chatProfile = [
 if ($timeKnown) {
     $chatProfile['time_known'] = true;
 }
-$quota = ChatQuota::status();
+$quota = ChatQuota::status(null, (string) ($chatProfile['name'] ?? ''));
 $i18nPayload = [
     'open' => $t('chat.open'),
     'title' => $t('chat.title'),
@@ -56,6 +56,7 @@ $boot = [
     'endpoint' => '/api/chat',
     'locale' => $lang ?? 'es',
     'profile' => $chatProfile,
+    'person_key' => $quota['person_key'] ?? ChatQuota::normalizePersonKey((string) ($chatProfile['name'] ?? '')),
     'limit' => ChatQuota::MAX_QUERIES,
     'used' => $quota['used'],
     'remaining' => $quota['remaining'],

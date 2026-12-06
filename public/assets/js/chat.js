@@ -10,11 +10,14 @@
   }
   if (!boot || !boot.profile || !boot.endpoint) return;
 
-  const LS_USED = "astro_chat_used";
+  const LS_QUOTA = "astro_chat_quota";
   const LS_FP = "astro_chat_fp";
-  const COOKIE_USED = "astro_chat_used";
+  const COOKIE_QUOTA = "astro_chat_quota";
   const limit = Number(boot.limit) || 3;
   const i18n = boot.i18n || {};
+  const personKey =
+    boot.person_key ||
+    normalizePersonKey((boot.profile && boot.profile.name) || "");
 
   const openBtn = document.getElementById("astro-chat-open");
   const closeBtn = document.getElementById("astro-chat-close");
@@ -29,10 +32,10 @@
 
   let conversationId = null;
   let busy = false;
+  // Soft limit per normalized birth-form name: same name keeps count; new name resets.
   let used = Math.max(
     Number(boot.used) || 0,
-    readLocalUsed(),
-    readCookieUsed()
+    readStoredUsed(personKey)
   );
   used = Math.min(limit, Math.max(0, used));
 
@@ -42,26 +45,54 @@
     return Math.max(0, limit - used);
   }
 
-  function readLocalUsed() {
-    try {
-      return Math.max(0, parseInt(localStorage.getItem(LS_USED) || "0", 10) || 0);
-    } catch (_) {
-      return 0;
-    }
+  function normalizePersonKey(name) {
+    let s = String(name || "")
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    s = s.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    return (s || "anon").slice(0, 48);
   }
 
-  function readCookieUsed() {
-    const m = document.cookie.match(/(?:^|;\s*)astro_chat_used=(\d+)/);
-    return m ? Math.max(0, parseInt(m[1], 10) || 0) : 0;
+  function readQuotaRecord() {
+    try {
+      const raw = localStorage.getItem(LS_QUOTA);
+      if (raw) {
+        const data = JSON.parse(raw);
+        if (data && typeof data === "object") return data;
+      }
+    } catch (_) {}
+    const m = document.cookie.match(/(?:^|;\s*)astro_chat_quota=([^;]+)/);
+    if (m) {
+      try {
+        return JSON.parse(decodeURIComponent(m[1]));
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function readStoredUsed(key) {
+    const data = readQuotaRecord();
+    if (!data) return 0;
+    const storedKey = normalizePersonKey(data.k || "");
+    if (storedKey !== key) return 0; // different person → fresh 3 queries
+    return Math.max(0, parseInt(data.u, 10) || 0);
   }
 
   function persistUsed(next) {
     used = Math.min(limit, Math.max(0, next));
+    const payload = JSON.stringify({ k: personKey, u: used });
     try {
-      localStorage.setItem(LS_USED, String(used));
+      localStorage.setItem(LS_QUOTA, payload);
+      localStorage.removeItem("astro_chat_used"); // drop legacy flat counter
     } catch (_) {}
     document.cookie =
-      COOKIE_USED + "=" + used + ";path=/;max-age=2592000;samesite=lax";
+      COOKIE_QUOTA +
+      "=" +
+      encodeURIComponent(payload) +
+      ";path=/;max-age=2592000;samesite=lax";
+    document.cookie = "astro_chat_used=;path=/;max-age=0;samesite=lax";
   }
 
   function ensureFingerprint() {

@@ -1911,7 +1911,7 @@ body.page-home #main {
 }
 
 .astro-chat-fab.is-enter {
-  animation: astro-chat-fab-enter 1.15s var(--ease) 1;
+  animation: astro-chat-fab-enter 1.45s cubic-bezier(0.22, 1.4, 0.36, 1) 1;
 }
 
 .astro-chat-fab-glow {
@@ -1935,9 +1935,12 @@ body.page-home #main {
 }
 
 @keyframes astro-chat-fab-enter {
-  0% { transform: translateY(14px) scale(0.82); opacity: 0; }
-  45% { transform: translateY(-7px) scale(1.08); opacity: 1; }
-  68% { transform: translateY(3px) scale(0.97); }
+  0% { transform: translateY(28px) scale(0.55); opacity: 0; }
+  28% { transform: translateY(-22px) scale(1.22); opacity: 1; }
+  44% { transform: translateY(10px) scale(0.9); }
+  58% { transform: translateY(-14px) scale(1.14); }
+  72% { transform: translateY(5px) scale(0.96); }
+  86% { transform: translateY(-6px) scale(1.05); }
   100% { transform: translateY(0) scale(1); opacity: 1; }
 }
 
