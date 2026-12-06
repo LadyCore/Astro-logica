@@ -5,30 +5,47 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * Soft 3-query limit per person for Hosted AI Chat.
+ * Soft query limit per person for Hosted AI Chat.
  * Scoped by normalized birth-form name + cookie / fingerprint file.
- * Changing the name (normalized) resets the counter for that person.
+ * Free allowance: FREE_QUERIES. Paid bank-transfer packs add bonus queries
+ * (see ChatUnlockStore). Changing the name (normalized) resets the counter.
  */
 final class ChatQuota
 {
-    public const MAX_QUERIES = 3;
+    public const FREE_QUERIES = 3;
+
+    /** @deprecated Use FREE_QUERIES — kept for call sites that meant the free pack size. */
+    public const MAX_QUERIES = self::FREE_QUERIES;
 
     public const COOKIE_NAME = 'astro_chat_quota';
 
     private const TTL_SECONDS = 60 * 60 * 24 * 30;
 
     /**
-     * @return array{used:int, remaining:int, limited:bool, visitor_id:string, person_key:string}
+     * @return array{
+     *   used:int,
+     *   remaining:int,
+     *   limited:bool,
+     *   visitor_id:string,
+     *   person_key:string,
+     *   limit:int,
+     *   bonus:int,
+     *   free:int
+     * }
      */
     public static function status(?string $fingerprint = null, ?string $personName = null): array
     {
         $personKey = self::normalizePersonKey((string) ($personName ?? ''));
         $visitorId = self::visitorId($fingerprint, $personKey);
+        $bonus = ChatUnlockStore::bonusFor($visitorId, $personKey);
+        $limit = self::FREE_QUERIES + max(0, $bonus);
+
         $cookieUsed = self::cookieUsed($personKey);
         $fileUsed = self::fileUsed($visitorId);
         $used = max($cookieUsed, $fileUsed);
-        $used = max(0, min(self::MAX_QUERIES, $used));
-        $remaining = max(0, self::MAX_QUERIES - $used);
+        $used = max(0, $used);
+        // Do not clamp used above limit — remaining floors at 0 until a pack unlocks.
+        $remaining = max(0, $limit - $used);
 
         return [
             'used' => $used,
@@ -36,13 +53,25 @@ final class ChatQuota
             'limited' => $remaining <= 0,
             'visitor_id' => $visitorId,
             'person_key' => $personKey,
+            'limit' => $limit,
+            'bonus' => max(0, $bonus),
+            'free' => self::FREE_QUERIES,
         ];
     }
 
     /**
      * Persist an incremented use after a successful chat reply.
      *
-     * @return array{used:int, remaining:int, limited:bool, visitor_id:string, person_key:string}
+     * @return array{
+     *   used:int,
+     *   remaining:int,
+     *   limited:bool,
+     *   visitor_id:string,
+     *   person_key:string,
+     *   limit:int,
+     *   bonus:int,
+     *   free:int
+     * }
      */
     public static function consume(?string $fingerprint = null, ?string $personName = null): array
     {
@@ -55,12 +84,57 @@ final class ChatQuota
         self::writeCookie($status['person_key'], $used);
         self::writeFile($status['visitor_id'], $used, $status['person_key']);
 
+        $remaining = max(0, $status['limit'] - $used);
+
         return [
             'used' => $used,
-            'remaining' => max(0, self::MAX_QUERIES - $used),
-            'limited' => $used >= self::MAX_QUERIES,
+            'remaining' => $remaining,
+            'limited' => $remaining <= 0,
             'visitor_id' => $status['visitor_id'],
             'person_key' => $status['person_key'],
+            'limit' => $status['limit'],
+            'bonus' => $status['bonus'],
+            'free' => self::FREE_QUERIES,
+        ];
+    }
+
+    /**
+     * Public bank-transfer pack config for the chat UI (never includes UNLOCK_TOKEN).
+     *
+     * @param array<string, mixed> $config
+     * @return array{
+     *   enabled:bool,
+     *   queries:int,
+     *   price_usd:string,
+     *   price_ars:?string,
+     *   alias:string,
+     *   cbu:string,
+     *   holder:string
+     * }
+     */
+    public static function packPublicConfig(array $config): array
+    {
+        $pack = is_array($config['chat_pack'] ?? null) ? $config['chat_pack'] : [];
+        $alias = trim((string) ($pack['bank_alias'] ?? ''));
+        $cbu = trim((string) ($pack['bank_cbu'] ?? ''));
+        $holder = trim((string) ($pack['bank_holder'] ?? ''));
+        $queries = max(1, (int) ($pack['queries'] ?? 3));
+        $priceUsd = trim((string) ($pack['price_usd'] ?? '1.25'));
+        $priceArsRaw = $pack['price_ars'] ?? null;
+        $priceArs = is_string($priceArsRaw) && trim($priceArsRaw) !== ''
+            ? trim($priceArsRaw)
+            : null;
+
+        $enabled = $alias !== '' || $cbu !== '';
+
+        return [
+            'enabled' => $enabled,
+            'queries' => $queries,
+            'price_usd' => $priceUsd !== '' ? $priceUsd : '1.25',
+            'price_ars' => $priceArs,
+            'alias' => $alias !== '' ? $alias : '—',
+            'cbu' => $cbu !== '' ? $cbu : '—',
+            'holder' => $holder !== '' ? $holder : 'Astro-lógica',
         ];
     }
 
@@ -128,16 +202,16 @@ final class ChatQuota
 
         $storedKey = self::normalizePersonKey((string) ($data['k'] ?? ''));
         if ($storedKey !== $personKey) {
-            // Different person name → fresh 3-query allowance.
+            // Different person name → fresh free allowance (bonus stays visitor-scoped).
             return 0;
         }
 
-        return max(0, min(self::MAX_QUERIES, (int) ($data['u'] ?? 0)));
+        return max(0, (int) ($data['u'] ?? 0));
     }
 
     private static function writeCookie(string $personKey, int $used): void
     {
-        $used = max(0, min(self::MAX_QUERIES, $used));
+        $used = max(0, $used);
         $payload = json_encode([
             'k' => $personKey,
             'u' => $used,
@@ -192,7 +266,7 @@ final class ChatQuota
         if ($updated > 0 && (time() - $updated) > self::TTL_SECONDS) {
             return 0;
         }
-        return max(0, min(self::MAX_QUERIES, (int) ($data['used'] ?? 0)));
+        return max(0, (int) ($data['used'] ?? 0));
     }
 
     private static function writeFile(string $visitorId, int $used, string $personKey): void
@@ -202,7 +276,7 @@ final class ChatQuota
             @mkdir($dir, 0775, true);
         }
         $payload = json_encode([
-            'used' => max(0, min(self::MAX_QUERIES, $used)),
+            'used' => max(0, $used),
             'person_key' => $personKey,
             'updated_at' => time(),
         ], JSON_THROW_ON_ERROR);

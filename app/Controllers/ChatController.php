@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Services\AstroService;
 use App\Support\ChatQuota;
+use App\Support\ChatUnlockStore;
 
 /**
  * Server-side proxy for FreeAstroAPI Hosted Western AI Chat.
@@ -13,6 +14,72 @@ use App\Support\ChatQuota;
  */
 final class ChatController extends Controller
 {
+    /**
+     * Issue / reuse a pending bank-transfer redeem code when free queries are exhausted.
+     * POST /api/chat/pack  { fingerprint?, profile?: { name } | person_name? }
+     */
+    public function pack(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $this->json(405, ['error' => true, 'message' => $this->t('chat.method')]);
+            return;
+        }
+
+        $raw = file_get_contents('php://input');
+        $body = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+        if (!is_array($body)) {
+            $this->json(400, ['error' => true, 'message' => $this->t('chat.bad_request')]);
+            return;
+        }
+
+        $fingerprint = isset($body['fingerprint']) ? (string) $body['fingerprint'] : null;
+        $personName = '';
+        if (is_array($body['profile'] ?? null)) {
+            $personName = (string) ($body['profile']['name'] ?? '');
+        }
+        if ($personName === '' && isset($body['person_name'])) {
+            $personName = (string) $body['person_name'];
+        }
+
+        $quota = ChatQuota::status($fingerprint, $personName);
+        $pack = ChatQuota::packPublicConfig($this->config);
+
+        if (!$pack['enabled']) {
+            $this->json(503, [
+                'error' => true,
+                'code' => 'pack_not_configured',
+                'message' => $this->t('chat.pack.not_configured'),
+                'quota' => $this->quotaPayload($quota),
+            ]);
+            return;
+        }
+
+        $record = ChatUnlockStore::ensurePending(
+            $quota['visitor_id'],
+            $quota['person_key'],
+            $fingerprint,
+            (int) $pack['queries'],
+        );
+
+        $this->json(200, [
+            'code' => (string) $record['code'],
+            'status' => (string) ($record['status'] ?? 'pending'),
+            'pack' => $pack,
+            'quota' => $this->quotaPayload($quota),
+            'instructions' => [
+                'alias' => $pack['alias'],
+                'cbu' => $pack['cbu'],
+                'holder' => $pack['holder'],
+                'price_usd' => $pack['price_usd'],
+                'price_ars' => $pack['price_ars'],
+                'queries' => $pack['queries'],
+            ],
+        ]);
+    }
+
     public function ask(): void
     {
         header('Content-Type: application/json; charset=utf-8');
@@ -50,20 +117,28 @@ final class ChatController extends Controller
             return;
         }
 
-        // Soft 3-query limit scoped by normalized birth-form name.
+        // Soft free + paid pack limit scoped by normalized birth-form name.
         $personName = (string) ($profile['name'] ?? '');
         $quota = ChatQuota::status($fingerprint, $personName);
         if ($quota['limited']) {
-            $this->json(429, [
+            $pack = ChatQuota::packPublicConfig($this->config);
+            $payload = [
                 'error' => true,
                 'code' => 'chat_limit',
                 'message' => $this->t('chat.limit'),
-                'quota' => [
-                    'used' => $quota['used'],
-                    'remaining' => 0,
-                    'limit' => ChatQuota::MAX_QUERIES,
-                ],
-            ]);
+                'quota' => $this->quotaPayload($quota),
+                'pack' => $pack,
+            ];
+            if ($pack['enabled']) {
+                $record = ChatUnlockStore::ensurePending(
+                    $quota['visitor_id'],
+                    $quota['person_key'],
+                    $fingerprint,
+                    (int) $pack['queries'],
+                );
+                $payload['redeem_code'] = (string) $record['code'];
+            }
+            $this->json(429, $payload);
             return;
         }
 
@@ -158,12 +233,23 @@ final class ChatController extends Controller
                     ? (string) $result['conversation_id']
                     : null),
             'needs_birth_data' => (bool) ($result['needs_birth_data'] ?? false),
-            'quota' => [
-                'used' => $after['used'],
-                'remaining' => $after['remaining'],
-                'limit' => ChatQuota::MAX_QUERIES,
-            ],
+            'quota' => $this->quotaPayload($after),
         ]);
+    }
+
+    /**
+     * @param array<string, mixed> $quota
+     * @return array{used:int, remaining:int, limit:int, bonus:int, free:int}
+     */
+    private function quotaPayload(array $quota): array
+    {
+        return [
+            'used' => (int) ($quota['used'] ?? 0),
+            'remaining' => (int) ($quota['remaining'] ?? 0),
+            'limit' => (int) ($quota['limit'] ?? ChatQuota::FREE_QUERIES),
+            'bonus' => (int) ($quota['bonus'] ?? 0),
+            'free' => (int) ($quota['free'] ?? ChatQuota::FREE_QUERIES),
+        ];
     }
 
     /**

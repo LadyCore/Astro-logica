@@ -32,6 +32,28 @@ FREE_ASTRO_API_KEY=tu_api_key_aqui
 
 Never put the key in browser / `NEXT_PUBLIC_*` / client JS. Docs map: https://www.freeastroapi.com/llms.txt — Cielo del día uses `POST /api/v1/ephemeris/calculate`. Empty key → local mock + **Datos demo · sin API key**.
 
+## Chat pack (bank transfer, no Mercado Pago)
+
+When the free 3 chat queries for a person are used up, the widget shows transfer instructions and a short redeem code. The person transfers offline and messages Euge with the code. Euge opens a **secret** unlock URL (token stays in `.env` only).
+
+| Variable | Purpose |
+| --- | --- |
+| `UNLOCK_TOKEN` | Long random secret for `/desbloquear` (never commit the real value) |
+| `BANK_ALIAS` | Alias shown in the chat UI |
+| `BANK_CBU` | CBU/CVU shown in the chat UI |
+| `BANK_HOLDER` | Account holder name |
+| `PACK_PRICE_USD` | Default `1.25` (label only) |
+| `PACK_PRICE_ARS` | Optional manual ARS amount to display |
+| `PACK_QUERIES` | Queries granted per paid code (default `3`) |
+
+Unlock URL shape:
+
+```text
+GET /desbloquear?token=UNLOCK_TOKEN&codigo=XXXXXX
+```
+
+Codes and quotas are stored as JSON under `storage/cache/chat-unlocks/` and `storage/cache/chat-quota/` (Hostinger-friendly; no admin SPA). Pack UI appears only when `BANK_ALIAS` or `BANK_CBU` is set.
+
 ## PDF chart reports (natal / solar / transits)
 
 Carta Astral, Revolución Solar, and Tránsitos download PDFs stamped onto Canva templates (FPDI + TCPDF). Chart wheels come from FreeAstroAPI as SVG and are embedded via `App\Support\ChartSvgEmbedder`.

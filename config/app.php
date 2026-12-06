@@ -55,6 +55,17 @@ return [
 
     'database' => require __DIR__ . '/database.php',
 
+    // Chat pack: bank transfer (no gateway). Secrets stay in .env — never commit real values.
+    'chat_pack' => [
+        'unlock_token' => (string) $env('UNLOCK_TOKEN', ''),
+        'bank_alias' => (string) $env('BANK_ALIAS', ''),
+        'bank_cbu' => (string) $env('BANK_CBU', ''),
+        'bank_holder' => (string) $env('BANK_HOLDER', ''),
+        'price_usd' => (string) $env('PACK_PRICE_USD', '1.25'),
+        'price_ars' => $env('PACK_PRICE_ARS', null),
+        'queries' => (int) $env('PACK_QUERIES', 3),
+    ],
+
     // Natal PDF overlay layout (Canva template + stamp coordinates).
     'natal_report' => require __DIR__ . '/natal_report.php',
 

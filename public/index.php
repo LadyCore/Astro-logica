@@ -33,6 +33,10 @@ $routes = [
 
     // Hosted AI Chat proxy (key stays server-side)
     'POST /api/chat' => [\App\Controllers\ChatController::class, 'ask'],
+    // Bank-transfer pack: issue / reuse redeem code when free queries are exhausted
+    'POST /api/chat/pack' => [\App\Controllers\ChatController::class, 'pack'],
+    // Secret unlock for Euge only (token from .env)
+    'GET /desbloquear' => [\App\Controllers\UnlockController::class, 'unlock'],
 ];
 
 $key = $method . ' ' . $uri;
