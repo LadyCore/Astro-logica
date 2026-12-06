@@ -17,15 +17,28 @@ if ($primaryBodies === [] && $secondaryBodies === []) {
     return;
 }
 
-$renderCard = static function (\App\Models\PlanetPosition $body) use ($lang): void {
+$outerIds = array_fill_keys(PlanetMeanings::SECONDARY_IDS, true);
+// One dense 3-column flow (Asc + Sol→Plutón) — avoids lone Jupiter/Pluto rows
+// from splitting primary vs outer into two grids.
+$allBodies = array_merge($primaryBodies, $secondaryBodies);
+
+$renderCard = static function (\App\Models\PlanetPosition $body) use ($lang, $outerIds): void {
     $bid = strtolower($body->id);
     $sid = strtolower($body->signId);
     $name = PlanetMeanings::bodyName($bid, $lang);
     $signName = PlanetMeanings::signName($sid, $lang);
     $note = PlanetMeanings::forBody($body, $lang);
     $isAngle = $bid === 'asc';
+    $isOuter = isset($outerIds[$bid]);
+    $classes = 'planet-card';
+    if ($isAngle) {
+        $classes .= ' is-angle';
+    }
+    if ($isOuter) {
+        $classes .= ' is-outer';
+    }
     ?>
-    <article class="planet-card<?= $isAngle ? ' is-angle' : '' ?>">
+    <article class="<?= $classes ?>">
       <div class="planet-card-top">
         <span class="planet-glyph<?= $isAngle ? ' is-asc' : '' ?>"><?= PlanetMeanings::BODY_GLYPH[$bid] ?? '·' ?></span>
         <h3><?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?></h3>
@@ -47,15 +60,7 @@ $renderCard = static function (\App\Models\PlanetPosition $body) use ($lang): vo
     <p><?= htmlspecialchars($t('interp.lead'), ENT_QUOTES, 'UTF-8') ?></p>
   </header>
 
-  <?php if ($primaryBodies !== []): ?>
-    <div class="planet-grid planet-grid-primary" aria-label="<?= htmlspecialchars($t('interp.primary'), ENT_QUOTES, 'UTF-8') ?>">
-      <?php foreach ($primaryBodies as $body) { $renderCard($body); } ?>
-    </div>
-  <?php endif; ?>
-
-  <?php if ($secondaryBodies !== []): ?>
-    <div class="planet-grid planet-grid-outer" aria-label="<?= htmlspecialchars($t('interp.secondary'), ENT_QUOTES, 'UTF-8') ?>">
-      <?php foreach ($secondaryBodies as $body) { $renderCard($body); } ?>
-    </div>
-  <?php endif; ?>
+  <div class="planet-grid planet-grid-primary" aria-label="<?= htmlspecialchars($t('interp.primary'), ENT_QUOTES, 'UTF-8') ?>">
+    <?php foreach ($allBodies as $body) { $renderCard($body); } ?>
+  </div>
 </section>
