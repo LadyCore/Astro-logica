@@ -68,5 +68,6 @@ $canDownloadPdf = $canDownloadPdf ?? false;
   <?php
   $sectionTitle = $t('carta.interp_title');
   require dirname(__DIR__) . '/partials/planet-interpretations.php';
+  require dirname(__DIR__) . '/partials/chat-widget.php';
   ?>
 </section>
