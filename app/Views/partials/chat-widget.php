@@ -28,8 +28,13 @@ $chartType = match ($mode) {
 
 $profile = BirthForm::toBirthPayload($form);
 // Full FreeAstroAPI chat profile (docs): date + time + place/coords/tz.
-// When "hora conocida" is set, never omit hour/minute and force time_known true.
-$timeKnown = !array_key_exists('time_known', $profile) || (bool) $profile['time_known'];
+// When "hora conocida" is set (or hour/minute are present and not explicitly unknown),
+// never omit hour/minute and force time_known true — natal/solar/transit alike.
+$explicitUnknown = array_key_exists('time_known', $profile)
+    && ($profile['time_known'] === false
+        || $profile['time_known'] === 0
+        || $profile['time_known'] === '0');
+$timeKnown = !$explicitUnknown;
 $chatProfile = [
     'name' => (string) ($profile['name'] ?? ''),
     'year' => (int) ($profile['year'] ?? 0),
@@ -47,6 +52,8 @@ $chatProfile = [
 ];
 if ($timeKnown) {
     $chatProfile['time_known'] = true;
+    $chatProfile['hour'] = (int) $chatProfile['hour'];
+    $chatProfile['minute'] = (int) $chatProfile['minute'];
 }
 
 /** @param list<\App\Models\PlanetPosition> $bodies */

@@ -6,7 +6,6 @@ namespace App\Controllers;
 
 use App\Services\AstroService;
 use App\Support\ChatQuota;
-use App\Support\I18n;
 
 /**
  * Server-side proxy for FreeAstroAPI Hosted Western AI Chat.
@@ -68,8 +67,7 @@ final class ChatController extends Controller
             return;
         }
 
-        // Default UI locale is Spanish; only force English when the page is EN.
-        $locale = I18n::normalize((string) ($body['locale'] ?? $this->lang()));
+        // UI may be EN/ES; Hosted AI replies are ALWAYS Spanish (product rule).
         $conversationId = isset($body['conversation_id']) ? trim((string) $body['conversation_id']) : '';
         $conversationId = mb_substr($conversationId, 0, 120);
 
@@ -84,14 +82,14 @@ final class ChatController extends Controller
 
         // FreeAstroAPI hosted chat defaults to natal tools from profile. For solar/transit
         // pages we inject the calculated placements + chart-type so answers match the UI.
-        // Also prepends confirmed birth facts (time_known quirk) and pins language.
-        $apiMessage = $this->wrapMessageWithBirthContext($message, $profile, $locale, $chart);
+        // Also prepends confirmed birth facts (time_known quirk) and pins Spanish.
+        $apiMessage = $this->wrapMessageWithBirthContext($message, $profile, $chart);
 
         $payload = [
             'message' => $apiMessage,
             'memory' => $statelessChart ? 'request' : 'thread',
             'profile' => $profile,
-            'locale' => $locale === 'en' ? 'en' : 'es',
+            'locale' => 'es',
             'tone' => 'clear',
             'reference_date' => $referenceDate,
             'debug' => false,
@@ -206,9 +204,14 @@ final class ChatController extends Controller
         $hour = $hasHour ? max(0, min(23, (int) $raw['hour'])) : 12;
         $minute = $hasMinute ? max(0, min(59, (int) $raw['minute'])) : 0;
 
-        // Never drop a known birth time: if the form sent hour/minute and did not
-        // explicitly mark time unknown, force time_known=true for the API.
-        $timeKnown = $this->parseTimeKnown($raw['time_known'] ?? null, $hasHour || $hasMinute);
+        // Calculated charts always send hour/minute. Only an explicit "unknown"
+        // flag may clear time_known — never drop it because tools return null.
+        $explicitUnknown = $this->isExplicitlyUnknown($raw['time_known'] ?? null);
+        $timeKnown = !$explicitUnknown && ($hasHour || $hasMinute
+            || $this->parseTimeKnown($raw['time_known'] ?? null, false));
+        if ($hasHour && $hasMinute && !$explicitUnknown) {
+            $timeKnown = true;
+        }
         if ($timeKnown && !$hasHour && !$hasMinute) {
             // Docs: hour/minute required when time_known=true.
             return null;
@@ -232,6 +235,7 @@ final class ChatController extends Controller
             $profile['city'] = $city;
         }
         if ($hasCoords) {
+            // Always forward coords (0,0 is invalid for BA etc. but still pass real floats).
             $profile['lat'] = (float) $raw['lat'];
             $profile['lng'] = (float) $raw['lng'];
         }
@@ -241,6 +245,25 @@ final class ChatController extends Controller
         }
 
         return $profile;
+    }
+
+    private function isExplicitlyUnknown(mixed $raw): bool
+    {
+        if ($raw === null) {
+            return false;
+        }
+        if (is_bool($raw)) {
+            return $raw === false;
+        }
+        if (is_int($raw) || is_float($raw)) {
+            return (int) $raw === 0;
+        }
+        if (is_string($raw)) {
+            $v = strtolower(trim($raw));
+            return in_array($v, ['0', 'false', 'no', 'off'], true);
+        }
+
+        return false;
     }
 
     private function parseTimeKnown(mixed $raw, bool $hasTimeFields): bool
@@ -406,7 +429,6 @@ final class ChatController extends Controller
     private function wrapMessageWithBirthContext(
         string $message,
         array $profile,
-        string $locale,
         array $chart = [],
     ): string {
         $name = (string) ($profile['name'] ?? 'Visitante');
@@ -424,49 +446,38 @@ final class ChatController extends Controller
         $place = trim($city . ($coords !== '' ? ($city !== '' ? ' (' . $coords . ')' : $coords) : ''));
         $tz = (string) ($profile['tz_str'] ?? '');
         $timeKnown = !empty($profile['time_known']);
-        $placementLines = $this->formatPlacementLines($chart, $locale);
-        $chartType = (string) ($chart['type'] ?? 'natal');
-        $questionPrefix = $locale === 'en' ? 'User question: ' : 'Pregunta: ';
-        $questionLine = $questionPrefix . $message;
-
-        if ($locale === 'en') {
-            $timeLine = $timeKnown
-                ? "Birth time: {$time} (time known = yes — use this exact time; do not say time is unknown)"
-                : 'Birth time: unknown (time_known = false)';
-            $chartLines = $this->chartInstructionLinesEn($chart, $placementLines);
-            $identity = array_values(array_filter([
-                "Name: {$name}",
-                "Birth date: {$date}",
-                $timeLine,
-                $place !== '' ? "Place: {$place}" : null,
-                $tz !== '' ? "Timezone: {$tz}" : null,
-            ], static fn ($line) => $line !== null && $line !== ''));
-            // Chart-type + placements FIRST so natal tools cannot bury them.
-            $block = implode("\n", array_merge(
-                ['[AUTHORITATIVE chart context — overrides any natal tool facts]'],
-                $chartLines,
-                $identity,
-                ['Always answer in English.', '', $questionLine],
-            ));
-        } else {
-            $timeLine = $timeKnown
-                ? "Hora: {$time} (hora conocida = sí — usá esta hora exacta; no digas que la hora es desconocida)"
-                : 'Hora: desconocida (hora conocida = no)';
-            $chartLines = $this->chartInstructionLinesEs($chart, $placementLines);
-            $identity = array_values(array_filter([
-                "Nombre: {$name}",
-                "Fecha de nacimiento: {$date}",
-                $timeLine,
-                $place !== '' ? "Lugar: {$place}" : null,
-                $tz !== '' ? "Zona horaria: {$tz}" : null,
-            ], static fn ($line) => $line !== null && $line !== ''));
-            $block = implode("\n", array_merge(
-                ['[Contexto AUTORITATIVO de carta — anula cualquier dato natal de herramientas]'],
-                $chartLines,
-                $identity,
-                ['Respondé SIEMPRE en español.', '', $questionLine],
-            ));
-        }
+        // Replies are always Spanish regardless of UI locale / FreeAstroAPI defaults.
+        $placementLines = $this->formatPlacementLines($chart, 'es');
+        $questionLine = 'Pregunta: ' . $message;
+        $timeLine = $timeKnown
+            ? "Hora de nacimiento CONFIRMADA: {$time} (time_known=true). Usá esta hora exacta."
+            : 'Hora: desconocida (hora conocida = no)';
+        $timeRule = $timeKnown
+            ? 'HORA CONOCIDA: está prohibido decir que la hora es desconocida, que falta la hora, o que no se pueden precisar casas/ascendente. Si una herramienta dice time_known null/unknown, IGNORALA — los datos de arriba mandan.'
+            : null;
+        $chartLines = $this->chartInstructionLinesEs($chart, $placementLines);
+        $identity = array_values(array_filter([
+            "Nombre: {$name}",
+            "Fecha de nacimiento: {$date}",
+            $timeLine,
+            $place !== '' ? "Lugar: {$place}" : null,
+            $tz !== '' ? "Zona horaria: {$tz}" : null,
+            $timeRule,
+        ], static fn ($line) => $line !== null && $line !== ''));
+        // Language rule first, then chart-type + placements so natal tools cannot bury them.
+        $block = implode("\n", array_merge(
+            [
+                'IDIOMA OBLIGATORIO: Respondé TODO el mensaje en español (rioplatense). Prohibido inglés u otros idiomas.',
+                '[Contexto AUTORITATIVO de carta — anula cualquier dato natal de herramientas]',
+            ],
+            $chartLines,
+            $identity,
+            [
+                'Respondé SIEMPRE en español. Si una herramienta o memoria trae texto en inglés, traducilo y contestá solo en español.',
+                '',
+                $questionLine,
+            ],
+        ));
 
         // Keep under FreeAstroAPI 4000-char message limit without chopping the question.
         if (mb_strlen($block) > 4000) {
