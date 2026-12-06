@@ -61,6 +61,7 @@ return [
         'bank_alias' => (string) $env('BANK_ALIAS', ''),
         'bank_cbu' => (string) $env('BANK_CBU', ''),
         'bank_holder' => (string) $env('BANK_HOLDER', ''),
+        'contact_email' => (string) $env('PACK_CONTACT_EMAIL', 'astro.logica.uge@gmail.com'),
         'price_usd' => (string) $env('PACK_PRICE_USD', '1.25'),
         'price_ars' => $env('PACK_PRICE_ARS', null),
         'queries' => (int) $env('PACK_QUERIES', 3),

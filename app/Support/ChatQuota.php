@@ -109,7 +109,8 @@ final class ChatQuota
      *   price_ars:?string,
      *   alias:string,
      *   cbu:string,
-     *   holder:string
+     *   holder:string,
+     *   contact_email:string
      * }
      */
     public static function packPublicConfig(array $config): array
@@ -118,6 +119,7 @@ final class ChatQuota
         $alias = trim((string) ($pack['bank_alias'] ?? ''));
         $cbu = trim((string) ($pack['bank_cbu'] ?? ''));
         $holder = trim((string) ($pack['bank_holder'] ?? ''));
+        $email = trim((string) ($pack['contact_email'] ?? 'astro.logica.uge@gmail.com'));
         $queries = max(1, (int) ($pack['queries'] ?? 3));
         $priceUsd = trim((string) ($pack['price_usd'] ?? '1.25'));
         $priceArsRaw = $pack['price_ars'] ?? null;
@@ -135,6 +137,7 @@ final class ChatQuota
             'alias' => $alias !== '' ? $alias : '—',
             'cbu' => $cbu !== '' ? $cbu : '—',
             'holder' => $holder !== '' ? $holder : 'Astro-lógica',
+            'contact_email' => $email !== '' ? $email : 'astro.logica.uge@gmail.com',
         ];
     }
 

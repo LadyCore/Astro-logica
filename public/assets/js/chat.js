@@ -37,6 +37,7 @@
   const packCodeLabelEl = document.getElementById("astro-chat-pack-code-label");
   const packCodeEl = document.getElementById("astro-chat-pack-code");
   const packHintEl = document.getElementById("astro-chat-pack-hint");
+  const packOpsEl = document.getElementById("astro-chat-pack-ops");
   const packCopyBtn = document.getElementById("astro-chat-pack-copy");
 
   let conversationId = null;
@@ -171,6 +172,9 @@
     if (pack.cbu && pack.cbu !== "—") {
       rows.push([i18n.pack_cbu || "CBU", pack.cbu]);
     }
+    if (pack.contact_email) {
+      rows.push([i18n.pack_email || "Email", pack.contact_email]);
+    }
     if (pack.price_ars) {
       rows.push([
         fillTemplate(i18n.pack_amount_ars || "ARS :ars", { ars: pack.price_ars }),
@@ -227,7 +231,12 @@
       packCodeEl.textContent = code || "······";
     }
     if (packHintEl) {
-      packHintEl.textContent = i18n.pack_code_hint || "";
+      packHintEl.textContent = fillTemplate(i18n.pack_code_hint || "", {
+        email: pack.contact_email || "astro.logica.uge@gmail.com",
+      });
+    }
+    if (packOpsEl) {
+      packOpsEl.textContent = i18n.pack_ops_note || "";
     }
     if (packCopyBtn) {
       packCopyBtn.hidden = !code;

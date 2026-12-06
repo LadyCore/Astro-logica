@@ -2105,6 +2105,14 @@ body.page-home #main {
   margin-top: 0.55rem;
 }
 
+.astro-chat-pack-ops {
+  margin: 0.45rem 0 0;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--muted) 85%, var(--gold));
+  opacity: 0.9;
+}
+
 .astro-chat-pack-bank {
   list-style: none;
   margin: 0.55rem 0 0;
@@ -2215,8 +2223,98 @@ body.page-home #main {
   color: var(--cream);
 }
 
+.unlock-message.is-info {
+  color: var(--cream);
+}
+
 .unlock-message.is-error {
   color: #e8a090;
+}
+
+.unlock-bookmark {
+  margin-top: 1.15rem;
+  padding: 0.85rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--void) 55%, transparent);
+}
+
+.unlock-bookmark-label {
+  margin: 0;
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.unlock-bookmark-url {
+  display: block;
+  margin-top: 0.45rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
+  background: color-mix(in srgb, var(--ink) 80%, #000);
+  color: var(--gold-bright);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+.unlock-bookmark-url.is-full {
+  color: var(--cream);
+}
+
+.unlock-form {
+  margin-top: 1.15rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.unlock-form-label {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.unlock-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.unlock-form-input {
+  flex: 1 1 10rem;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--gold-line);
+  background: color-mix(in srgb, var(--void) 70%, transparent);
+  color: var(--cream);
+  font: inherit;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.unlock-form-input:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 22%, transparent);
+}
+
+.unlock-form-submit {
+  padding: 0.5rem 0.95rem;
+  border-radius: 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  background: color-mix(in srgb, var(--gold) 18%, transparent);
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.unlock-form-submit:hover {
+  background: color-mix(in srgb, var(--gold) 28%, transparent);
+  border-color: var(--gold);
 }
 
 .unlock-meta {

@@ -132,8 +132,10 @@ $i18nPayload = [
     'pack_holder' => $t('chat.pack.holder'),
     'pack_alias' => $t('chat.pack.alias'),
     'pack_cbu' => $t('chat.pack.cbu'),
+    'pack_email' => $t('chat.pack.email'),
     'pack_code_label' => $t('chat.pack.code_label'),
     'pack_code_hint' => $t('chat.pack.code_hint'),
+    'pack_ops_note' => $t('chat.pack.ops_note'),
     'pack_loading' => $t('chat.pack.loading'),
     'pack_error' => $t('chat.pack.error'),
     'pack_copy' => $t('chat.pack.copy'),
@@ -210,6 +212,7 @@ $boot = [
         <button type="button" class="astro-chat-pack-copy" id="astro-chat-pack-copy" hidden></button>
       </div>
       <p class="astro-chat-pack-hint" id="astro-chat-pack-hint"></p>
+      <p class="astro-chat-pack-ops" id="astro-chat-pack-ops"></p>
     </section>
 
     <form class="astro-chat-form" id="astro-chat-form">

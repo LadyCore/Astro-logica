@@ -34,7 +34,7 @@ Never put the key in browser / `NEXT_PUBLIC_*` / client JS. Docs map: https://ww
 
 ## Chat pack (bank transfer, no Mercado Pago)
 
-When the free 3 chat queries for a person are used up, the widget shows transfer instructions and a short redeem code. The person transfers offline and messages Euge with the code. Euge opens a **secret** unlock URL (token stays in `.env` only).
+When the free 3 chat queries for a person are used up, the widget shows transfer instructions, contact email, and a short redeem code. The person transfers offline and emails the code. Euge unlocks with a **secret** URL (token stays in `.env` — never embedded in the public chat HTML).
 
 | Variable | Purpose |
 | --- | --- |
@@ -42,11 +42,18 @@ When the free 3 chat queries for a person are used up, the widget shows transfer
 | `BANK_ALIAS` | Alias shown in the chat UI |
 | `BANK_CBU` | CBU/CVU shown in the chat UI |
 | `BANK_HOLDER` | Account holder name |
+| `PACK_CONTACT_EMAIL` | Default `astro.logica.uge@gmail.com` |
 | `PACK_PRICE_USD` | Default `1.25` (label only) |
 | `PACK_PRICE_ARS` | Optional manual ARS amount to display |
 | `PACK_QUERIES` | Queries granted per paid code (default `3`) |
 
-Unlock URL shape:
+**Euge bookmark (once):**
+
+```text
+https://TU-DOMINIO/desbloquear?token=YOUR_UNLOCK_TOKEN
+```
+
+Open that link → paste the code in the form. Or unlock in one shot:
 
 ```text
 GET /desbloquear?token=UNLOCK_TOKEN&codigo=XXXXXX
