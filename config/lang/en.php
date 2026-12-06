@@ -100,8 +100,6 @@ return [
     'form.current_lat' => 'Current lat',
     'form.current_lng' => 'Current lng',
 
-    'chart.ascendant' => 'Ascendant',
-
     'interp.lead' => 'Each planet’s nuance in its sign, in the same voice as Sky of the day.',
     'interp.primary' => 'Personal planets',
     'interp.secondary' => 'Outer planets',

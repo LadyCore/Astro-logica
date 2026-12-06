@@ -4,7 +4,6 @@
 /** @var string|null $chartSvg */
 /** @var list<\App\Models\PlanetPosition> $primaryBodies */
 /** @var list<\App\Models\PlanetPosition> $secondaryBodies */
-/** @var \App\Models\PlanetPosition|null $ascendant */
 /** @var string|null $error */
 /** @var bool $apiReady */
 /** @var bool $pdfReady */
@@ -15,7 +14,6 @@
 $mode = 'revolucion-solar';
 $primaryBodies = $primaryBodies ?? [];
 $secondaryBodies = $secondaryBodies ?? [];
-$ascendant = $ascendant ?? null;
 $pdfReady = $pdfReady ?? false;
 $pdfTemplateReady = $pdfTemplateReady ?? $pdfReady;
 $canDownloadPdf = $canDownloadPdf ?? false;
@@ -59,7 +57,6 @@ $canDownloadPdf = $canDownloadPdf ?? false;
         <div class="feature-chart ivory-panel" aria-label="<?= htmlspecialchars($t('solar.title'), ENT_QUOTES, 'UTF-8') ?>">
           <?= $chartSvg ?>
         </div>
-        <?php require dirname(__DIR__) . '/partials/chart-ascendant.php'; ?>
       <?php else: ?>
         <p class="feature-empty"><?= htmlspecialchars($t('solar.empty'), ENT_QUOTES, 'UTF-8') ?></p>
       <?php endif; ?>
