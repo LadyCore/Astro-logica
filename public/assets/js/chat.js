@@ -242,7 +242,8 @@
           profile: boot.profile,
           // Always re-send calculated placements (incl. Asc) so every turn matches the UI.
           chart: boot.chart || null,
-          locale: boot.locale || "es",
+          // Product replies are always Spanish (UI i18n may still be EN).
+          locale: "es",
           fingerprint,
           idempotency_key: idempotency,
         };
