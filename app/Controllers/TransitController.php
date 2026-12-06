@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Services\AstroService;
+use App\Services\TransitReportPdfService;
 use App\Support\BirthForm;
 use App\Support\PlanetMeanings;
 
@@ -55,6 +56,8 @@ final class TransitController extends Controller
             }
         }
 
+        $pdfReady = (new TransitReportPdfService($this->config))->templateExists();
+
         $this->view('cartas/transitos', [
             'title' => $this->t('transit.title'),
             'pageClass' => 'page-cartas page-transitos',
@@ -67,6 +70,78 @@ final class TransitController extends Controller
             'secondaryBodies' => $secondaryBodies,
             'error' => $error,
             'apiReady' => $astro->hasApiKey(),
+            'pdfReady' => $pdfReady,
+            'canDownloadPdf' => $astro->hasApiKey() && $pdfReady,
         ]);
+    }
+
+    /**
+     * POST /transitos/pdf — generate & download the transits report PDF.
+     */
+    public function pdf(): void
+    {
+        $defaults = BirthForm::defaults($this->config);
+        $form = BirthForm::fromRequest($_POST, $defaults);
+        $payload = BirthForm::toBirthPayload($form);
+        $when = (string) ($form['transit_date'] ?? '');
+        $locale = $this->lang();
+        $astro = new AstroService($this->config);
+        $report = new TransitReportPdfService($this->config);
+
+        if (!$astro->hasApiKey()) {
+            $this->pdfError($this->t('api.missing'), $form);
+            return;
+        }
+        if (!$report->templateExists()) {
+            $this->pdfError($this->t('transit.pdf_missing'), $form);
+            return;
+        }
+
+        try {
+            $data = $astro->getTransitsData($payload, $when !== '' ? $when : null);
+            if (!empty($data['error'])) {
+                throw new \RuntimeException(
+                    is_string($data['message'] ?? null) ? (string) $data['message'] : $this->t('api.chart_missing')
+                );
+            }
+            $planets = $data['transit_planets'] ?? [];
+            $bodies = PlanetMeanings::positionsFromApi(is_array($planets) ? $planets : [], $locale);
+            $split = PlanetMeanings::splitPrimarySecondary($bodies);
+            $ordered = array_merge($split['primary'], $split['secondary']);
+            if ($ordered === []) {
+                throw new \RuntimeException($this->t('api.chart_missing'));
+            }
+            // Respect FreeAstroAPI soft rate-limit between transit JSON and SVG.
+            usleep(1_100_000);
+            $chartSvg = $astro->getTransitChartSvg($payload, $when !== '' ? $when : null, 'ivory-ink');
+            $report->download($payload, $ordered, $locale, $chartSvg, $when !== '' ? $when : null);
+            exit;
+        } catch (\Throwable $e) {
+            $this->pdfError($e->getMessage(), $form);
+        }
+    }
+
+    /**
+     * Re-render the Tránsitos page with an error when PDF generation fails.
+     *
+     * @param array<string, mixed> $form
+     */
+    private function pdfError(string $message, array $form): void
+    {
+        $this->view('cartas/transitos', [
+            'title' => $this->t('transit.title'),
+            'pageClass' => 'page-cartas page-transitos',
+            'activeNav' => 'cartas',
+            'activeCard' => 'transitos',
+            'form' => $form,
+            'submitted' => true,
+            'chartSvg' => null,
+            'primaryBodies' => [],
+            'secondaryBodies' => [],
+            'error' => $message,
+            'apiReady' => (new AstroService($this->config))->hasApiKey(),
+            'pdfReady' => (new TransitReportPdfService($this->config))->templateExists(),
+            'canDownloadPdf' => false,
+        ], 422);
     }
 }

@@ -43,6 +43,17 @@ Carta Astral can download a PDF stamped onto a Canva template (FPDI + TCPDF).
 
 Code: `app/Services/NatalReportPdfService.php` + `NatalController::pdf()`.
 
+## Transits PDF report
+
+Tránsitos can download a PDF stamped onto Euge’s Canva template (same criteria as natal).
+
+1. Export **TRANSITOS.pdf** from Canva.
+2. Place it at `storage/templates/transitos.pdf`.
+3. Tune overlay coordinates in `config/transit_report.php` (mm from top-left).
+4. On **Tránsitos**, use **Descargar reporte PDF** (POST `/transitos/pdf`).
+
+Code: `app/Services/TransitReportPdfService.php` + `TransitController::pdf()`.
+
 ## Architecture
 
 Controllers / Services / Models / Views. Daily sky ≠ natal chart. Natal UI uses `AstroService::getNatalChart()`.
