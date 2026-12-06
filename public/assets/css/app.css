@@ -17,7 +17,8 @@
   --gold-line: rgba(201, 164, 106, 0.45);
   --gold-soft: rgba(201, 164, 106, 0.12);
   --cream: #e8eef6;
-  --muted: #9aa8bb;
+  /* Brighter muted gray-blue for readability on deep navy */
+  --muted: #b0bdcd;
   --rx: #d4a574;
 
   --bg: var(--void);
