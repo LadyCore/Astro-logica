@@ -624,8 +624,9 @@ body.page-hoy .site-header {
   margin-top: 0.75rem;
 }
 
-.page-cartas .planet-grid-outer {
-  margin-top: 0.85rem;
+.page-cartas .chart-interp .planet-grid {
+  /* Single packed flow for Asc + planets (no primary/outer split gaps). */
+  margin-bottom: 0.75rem;
 }
 
 .planet-card.is-angle {
