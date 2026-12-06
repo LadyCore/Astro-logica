@@ -5,30 +5,55 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * Soft 3-query limit per person for Hosted AI Chat.
- * Scoped by normalized birth-form name + cookie / fingerprint file.
- * Changing the name (normalized) resets the counter for that person.
+ * Soft query limit per person for Hosted AI Chat.
+ *
+ * Single source of truth is the name-scoped person ledger under
+ * storage/cache/chat-quota/person-*.json (used + bonus). Cookies mirror used
+ * for convenience; paid packs credit bonus by person_key (not fingerprint).
  */
 final class ChatQuota
 {
-    public const MAX_QUERIES = 3;
+    public const FREE_QUERIES = 3;
+
+    /** @deprecated Use FREE_QUERIES */
+    public const MAX_QUERIES = self::FREE_QUERIES;
 
     public const COOKIE_NAME = 'astro_chat_quota';
 
     private const TTL_SECONDS = 60 * 60 * 24 * 30;
 
     /**
-     * @return array{used:int, remaining:int, limited:bool, visitor_id:string, person_key:string}
+     * @return array{
+     *   used:int,
+     *   remaining:int,
+     *   limited:bool,
+     *   visitor_id:string,
+     *   person_key:string,
+     *   limit:int,
+     *   bonus:int,
+     *   free:int
+     * }
      */
     public static function status(?string $fingerprint = null, ?string $personName = null): array
     {
         $personKey = self::normalizePersonKey((string) ($personName ?? ''));
         $visitorId = self::visitorId($fingerprint, $personKey);
+        $ledger = self::readLedger($personKey);
+
+        // Paid credits are name-scoped (matches admin “+3 para euge”).
+        $bonus = max(
+            (int) ($ledger['bonus'] ?? 0),
+            ChatUnlockStore::bonusForPerson($personKey),
+        );
+        $limit = self::FREE_QUERIES + max(0, $bonus);
+
         $cookieUsed = self::cookieUsed($personKey);
+        $ledgerUsed = max(0, (int) ($ledger['used'] ?? 0));
+        // Legacy visitor files may still hold a higher used count.
         $fileUsed = self::fileUsed($visitorId);
-        $used = max($cookieUsed, $fileUsed);
-        $used = max(0, min(self::MAX_QUERIES, $used));
-        $remaining = max(0, self::MAX_QUERIES - $used);
+        $used = max($cookieUsed, $ledgerUsed, $fileUsed);
+        $used = max(0, $used);
+        $remaining = max(0, $limit - $used);
 
         return [
             'used' => $used,
@@ -36,13 +61,23 @@ final class ChatQuota
             'limited' => $remaining <= 0,
             'visitor_id' => $visitorId,
             'person_key' => $personKey,
+            'limit' => $limit,
+            'bonus' => max(0, $bonus),
+            'free' => self::FREE_QUERIES,
         ];
     }
 
     /**
-     * Persist an incremented use after a successful chat reply.
-     *
-     * @return array{used:int, remaining:int, limited:bool, visitor_id:string, person_key:string}
+     * @return array{
+     *   used:int,
+     *   remaining:int,
+     *   limited:bool,
+     *   visitor_id:string,
+     *   person_key:string,
+     *   limit:int,
+     *   bonus:int,
+     *   free:int
+     * }
      */
     public static function consume(?string $fingerprint = null, ?string $personName = null): array
     {
@@ -52,21 +87,78 @@ final class ChatQuota
         }
 
         $used = $status['used'] + 1;
-        self::writeCookie($status['person_key'], $used);
-        self::writeFile($status['visitor_id'], $used, $status['person_key']);
+        self::persistUsed($status['person_key'], $status['visitor_id'], $used, $status['bonus']);
+
+        $remaining = max(0, $status['limit'] - $used);
 
         return [
             'used' => $used,
-            'remaining' => max(0, self::MAX_QUERIES - $used),
-            'limited' => $used >= self::MAX_QUERIES,
+            'remaining' => $remaining,
+            'limited' => $remaining <= 0,
             'visitor_id' => $status['visitor_id'],
             'person_key' => $status['person_key'],
+            'limit' => $status['limit'],
+            'bonus' => $status['bonus'],
+            'free' => self::FREE_QUERIES,
         ];
     }
 
     /**
-     * Normalize birth-form name for quota scoping (" Euge " / "euge" → same key).
+     * Set person-ledger bonus to at least the sum of paid redeem codes for that name.
      */
+    public static function syncBonusFromPaidCodes(string $personKey): array
+    {
+        $personKey = self::normalizePersonKey($personKey);
+        $ledger = self::readLedger($personKey);
+        $fromCodes = ChatUnlockStore::bonusForPerson($personKey);
+        $bonus = max(0, (int) ($ledger['bonus'] ?? 0), $fromCodes);
+        $used = max(0, (int) ($ledger['used'] ?? 0));
+        self::writeLedger($personKey, $used, $bonus);
+
+        return self::status(null, $personKey);
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @return array{
+     *   enabled:bool,
+     *   queries:int,
+     *   price_usd:string,
+     *   price_ars:?string,
+     *   alias:string,
+     *   cbu:string,
+     *   holder:string,
+     *   contact_email:string
+     * }
+     */
+    public static function packPublicConfig(array $config): array
+    {
+        $pack = is_array($config['chat_pack'] ?? null) ? $config['chat_pack'] : [];
+        $alias = trim((string) ($pack['bank_alias'] ?? ''));
+        $cbu = trim((string) ($pack['bank_cbu'] ?? ''));
+        $holder = trim((string) ($pack['bank_holder'] ?? ''));
+        $email = trim((string) ($pack['contact_email'] ?? 'astro.logica.uge@gmail.com'));
+        $queries = max(1, (int) ($pack['queries'] ?? 3));
+        $priceUsd = trim((string) ($pack['price_usd'] ?? '1.25'));
+        $priceArsRaw = $pack['price_ars'] ?? null;
+        $priceArs = is_string($priceArsRaw) && trim($priceArsRaw) !== ''
+            ? trim($priceArsRaw)
+            : null;
+
+        $enabled = $alias !== '' || $cbu !== '';
+
+        return [
+            'enabled' => $enabled,
+            'queries' => $queries,
+            'price_usd' => $priceUsd !== '' ? $priceUsd : '1.25',
+            'price_ars' => $priceArs,
+            'alias' => $alias !== '' ? $alias : '—',
+            'cbu' => $cbu !== '' ? $cbu : '—',
+            'holder' => $holder !== '' ? $holder : 'Astro-lógica',
+            'contact_email' => $email !== '' ? $email : 'astro.logica.uge@gmail.com',
+        ];
+    }
+
     public static function normalizePersonKey(string $name): string
     {
         $name = trim(mb_strtolower($name, 'UTF-8'));
@@ -113,11 +205,84 @@ final class ChatQuota
         return 'vid_' . $cookieId . '_n_' . $personKey;
     }
 
+    private static function persistUsed(string $personKey, string $visitorId, int $used, int $bonus): void
+    {
+        $used = max(0, $used);
+        self::writeCookie($personKey, $used);
+        self::writeLedger($personKey, $used, max(0, $bonus));
+        self::writeFile($visitorId, $used, $personKey);
+    }
+
+    /**
+     * @return array{person_key:string, used:int, bonus:int, updated_at:int}
+     */
+    private static function readLedger(string $personKey): array
+    {
+        $personKey = self::normalizePersonKey($personKey);
+        $path = self::ledgerPath($personKey);
+        if (!is_readable($path)) {
+            return [
+                'person_key' => $personKey,
+                'used' => 0,
+                'bonus' => 0,
+                'updated_at' => 0,
+            ];
+        }
+        $raw = file_get_contents($path);
+        $data = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+        if (!is_array($data)) {
+            return [
+                'person_key' => $personKey,
+                'used' => 0,
+                'bonus' => 0,
+                'updated_at' => 0,
+            ];
+        }
+        $updated = (int) ($data['updated_at'] ?? 0);
+        if ($updated > 0 && (time() - $updated) > self::TTL_SECONDS) {
+            // Keep bonus (paid) across TTL; only soft-expire unused free used counts.
+            return [
+                'person_key' => $personKey,
+                'used' => 0,
+                'bonus' => max(0, (int) ($data['bonus'] ?? 0)),
+                'updated_at' => $updated,
+            ];
+        }
+
+        return [
+            'person_key' => $personKey,
+            'used' => max(0, (int) ($data['used'] ?? 0)),
+            'bonus' => max(0, (int) ($data['bonus'] ?? 0)),
+            'updated_at' => $updated,
+        ];
+    }
+
+    private static function writeLedger(string $personKey, int $used, int $bonus): void
+    {
+        $personKey = self::normalizePersonKey($personKey);
+        $dir = self::quotaDir();
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $payload = json_encode([
+            'person_key' => $personKey,
+            'used' => max(0, $used),
+            'bonus' => max(0, $bonus),
+            'updated_at' => time(),
+        ], JSON_THROW_ON_ERROR);
+        @file_put_contents(self::ledgerPath($personKey), $payload, LOCK_EX);
+    }
+
+    private static function ledgerPath(string $personKey): string
+    {
+        $safe = preg_replace('/[^a-z0-9_-]/', '', self::normalizePersonKey($personKey)) ?: 'anon';
+        return self::quotaDir() . '/person-' . $safe . '.json';
+    }
+
     private static function cookieUsed(string $personKey): int
     {
         $raw = isset($_COOKIE[self::COOKIE_NAME]) ? (string) $_COOKIE[self::COOKIE_NAME] : '';
         if ($raw === '') {
-            // Ignore legacy flat astro_chat_used — it was not name-scoped.
             return 0;
         }
 
@@ -128,16 +293,15 @@ final class ChatQuota
 
         $storedKey = self::normalizePersonKey((string) ($data['k'] ?? ''));
         if ($storedKey !== $personKey) {
-            // Different person name → fresh 3-query allowance.
             return 0;
         }
 
-        return max(0, min(self::MAX_QUERIES, (int) ($data['u'] ?? 0)));
+        return max(0, (int) ($data['u'] ?? 0));
     }
 
     private static function writeCookie(string $personKey, int $used): void
     {
-        $used = max(0, min(self::MAX_QUERIES, $used));
+        $used = max(0, $used);
         $payload = json_encode([
             'k' => $personKey,
             'u' => $used,
@@ -152,7 +316,6 @@ final class ChatQuota
                 'httponly' => false,
                 'samesite' => 'Lax',
             ]);
-            // Clear legacy flat counter so it cannot inflate a fresh name.
             setcookie('astro_chat_used', '', [
                 'expires' => time() - 3600,
                 'path' => '/',
@@ -188,11 +351,18 @@ final class ChatQuota
         if (!is_array($data)) {
             return 0;
         }
+        // Skip person ledger files if somehow matched.
+        if (isset($data['bonus']) && isset($data['person_key']) && !isset($data['visitor_id'])) {
+            // Could be ledger — ignore here (read via readLedger).
+            if (!str_contains(basename($path), 'person-')) {
+                // old visitor file shape has used only
+            }
+        }
         $updated = (int) ($data['updated_at'] ?? 0);
         if ($updated > 0 && (time() - $updated) > self::TTL_SECONDS) {
             return 0;
         }
-        return max(0, min(self::MAX_QUERIES, (int) ($data['used'] ?? 0)));
+        return max(0, (int) ($data['used'] ?? 0));
     }
 
     private static function writeFile(string $visitorId, int $used, string $personKey): void
@@ -202,7 +372,7 @@ final class ChatQuota
             @mkdir($dir, 0775, true);
         }
         $payload = json_encode([
-            'used' => max(0, min(self::MAX_QUERIES, $used)),
+            'used' => max(0, $used),
             'person_key' => $personKey,
             'updated_at' => time(),
         ], JSON_THROW_ON_ERROR);

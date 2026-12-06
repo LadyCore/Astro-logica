@@ -13,8 +13,8 @@
   const LS_QUOTA = "astro_chat_quota";
   const LS_FP = "astro_chat_fp";
   const COOKIE_QUOTA = "astro_chat_quota";
-  const limit = Number(boot.limit) || 3;
   const i18n = boot.i18n || {};
+  const packCfg = boot.pack && typeof boot.pack === "object" ? boot.pack : null;
   const personKey =
     boot.person_key ||
     normalizePersonKey((boot.profile && boot.profile.name) || "");
@@ -29,15 +29,30 @@
   const messages = document.getElementById("astro-chat-messages");
   const statusEl = document.getElementById("astro-chat-status");
   const quotaEl = document.getElementById("astro-chat-quota");
+  const packEl = document.getElementById("astro-chat-pack");
+  const packTitleEl = document.getElementById("astro-chat-pack-title");
+  const packLeadEl = document.getElementById("astro-chat-pack-lead");
+  const packBankEl = document.getElementById("astro-chat-pack-bank");
+  const packCodeLabelEl = document.getElementById("astro-chat-pack-code-label");
+  const packCodeEl = document.getElementById("astro-chat-pack-code");
+  const packHintEl = document.getElementById("astro-chat-pack-hint");
+  const packCopyBtn = document.getElementById("astro-chat-pack-copy");
 
   let conversationId = null;
   let busy = false;
-  // Soft limit per normalized birth-form name: same name keeps count; new name resets.
-  let used = Math.max(
-    Number(boot.used) || 0,
-    readStoredUsed(personKey)
-  );
-  used = Math.min(limit, Math.max(0, used));
+  let packLoading = false;
+  let packRequested = false;
+  let redeemCode = null;
+  // Server boot is authoritative for paid credits; localStorage may only raise used.
+  let limit = Math.max(1, Number(boot.limit) || 3);
+  let used = Math.max(0, Number(boot.used) || 0);
+  const storedUsed = readStoredUsed(personKey);
+  if (storedUsed > used) used = storedUsed;
+  // If server says we still have remaining (after Activar), never stay blocked on stale LS.
+  if (typeof boot.remaining === "number" && boot.remaining > 0) {
+    used = Math.min(used, Math.max(0, limit - boot.remaining));
+  }
+  persistUsed(used);
 
   const fingerprint = ensureFingerprint();
   const chartType = String((boot.chart && boot.chart.type) || "natal").toLowerCase();
@@ -80,12 +95,12 @@
     const data = readQuotaRecord();
     if (!data) return 0;
     const storedKey = normalizePersonKey(data.k || "");
-    if (storedKey !== key) return 0; // different person → fresh 3 queries
+    if (storedKey !== key) return 0; // different person → fresh free queries
     return Math.max(0, parseInt(data.u, 10) || 0);
   }
 
   function persistUsed(next) {
-    used = Math.min(limit, Math.max(0, next));
+    used = Math.max(0, next);
     const payload = JSON.stringify({ k: personKey, u: used });
     try {
       localStorage.setItem(LS_QUOTA, payload);
@@ -97,6 +112,39 @@
       encodeURIComponent(payload) +
       ";path=/;max-age=2592000;samesite=lax";
     document.cookie = "astro_chat_used=;path=/;max-age=0;samesite=lax";
+  }
+
+  function applyQuota(quota) {
+    if (!quota || typeof quota !== "object") return;
+    if (typeof quota.limit === "number" && quota.limit > 0) {
+      limit = quota.limit;
+    }
+    if (typeof quota.used === "number") {
+      persistUsed(quota.used);
+    } else if (typeof quota.remaining === "number" && quota.remaining >= 0) {
+      persistUsed(Math.max(0, limit - quota.remaining));
+    }
+  }
+
+  async function refreshQuotaFromServer() {
+    if (!boot.quota_endpoint) return;
+    try {
+      const res = await fetch(boot.quota_endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          fingerprint,
+          profile: { name: (boot.profile && boot.profile.name) || "" },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.quota) {
+        applyQuota(data.quota);
+        syncQuotaUi();
+      }
+    } catch (_) {
+      // keep boot quota
+    }
   }
 
   function ensureFingerprint() {
@@ -133,7 +181,169 @@
     return template.replace(":count", String(count));
   }
 
-  function syncQuotaUi() {
+  function fillTemplate(template, vars) {
+    let out = String(template || "");
+    Object.keys(vars || {}).forEach((key) => {
+      out = out.replace(new RegExp(":" + key, "g"), String(vars[key]));
+    });
+    return out;
+  }
+
+  function bankRows(pack) {
+    const rows = [];
+    if (pack.holder) {
+      rows.push([i18n.pack_holder || "Holder", pack.holder]);
+    }
+    if (pack.alias && pack.alias !== "—") {
+      rows.push([i18n.pack_alias || "Alias", pack.alias]);
+    }
+    if (pack.cbu && pack.cbu !== "—") {
+      rows.push([i18n.pack_cbu || "CBU", pack.cbu]);
+    }
+    if (pack.contact_email) {
+      rows.push([i18n.pack_email || "Email", pack.contact_email]);
+    }
+    if (pack.price_ars) {
+      rows.push([
+        fillTemplate(i18n.pack_amount_ars || "ARS :ars", { ars: pack.price_ars }),
+        "",
+      ]);
+    }
+    rows.push([
+      fillTemplate(i18n.pack_amount_usd || "USD :usd", { usd: pack.price_usd || "1.25" }),
+      "",
+    ]);
+    return rows;
+  }
+
+  function setPackVisible(visible) {
+    root.classList.toggle("has-pack", !!visible);
+    if (packEl && !visible) packEl.hidden = true;
+  }
+
+  function renderPackPanel(pack, code) {
+    if (!packEl || !pack || !pack.enabled) {
+      setPackVisible(false);
+      return;
+    }
+    const queries = pack.queries || 3;
+    if (packTitleEl) {
+      packTitleEl.textContent = fillTemplate(i18n.pack_title || "", {
+        count: queries,
+      });
+    }
+    if (packLeadEl) {
+      packLeadEl.textContent = fillTemplate(i18n.pack_lead || "", {
+        usd: pack.price_usd || "1.25",
+      });
+    }
+    if (packBankEl) {
+      packBankEl.innerHTML = "";
+      bankRows(pack).forEach(([label, value]) => {
+        const li = document.createElement("li");
+        if (value) {
+          const strong = document.createElement("strong");
+          strong.textContent = label + ": ";
+          li.appendChild(strong);
+          li.appendChild(document.createTextNode(value));
+        } else {
+          li.textContent = label;
+        }
+        packBankEl.appendChild(li);
+      });
+    }
+    if (packCodeLabelEl) {
+      packCodeLabelEl.textContent = i18n.pack_code_label || "";
+    }
+    if (packCodeEl) {
+      packCodeEl.textContent = code || "······";
+    }
+    if (packHintEl) {
+      packHintEl.textContent = fillTemplate(i18n.pack_code_hint || "", {
+        email: pack.contact_email || "astro.logica.uge@gmail.com",
+      });
+    }
+    if (packCopyBtn) {
+      packCopyBtn.hidden = !code;
+      packCopyBtn.textContent = i18n.pack_copy || "Copy";
+    }
+    packEl.hidden = false;
+    setPackVisible(true);
+  }
+
+  async function ensurePackCode(seedCode) {
+    if (remaining() > 0) {
+      setPackVisible(false);
+      showStatus("", "");
+      return null;
+    }
+    if (redeemCode) {
+      renderPackPanel(boot.pack || packCfg, redeemCode);
+      return redeemCode;
+    }
+    if (seedCode) {
+      redeemCode = seedCode;
+      packRequested = true;
+      renderPackPanel(boot.pack || packCfg, redeemCode);
+      return redeemCode;
+    }
+    if (!packCfg || !packCfg.enabled || !boot.pack_endpoint) {
+      setPackVisible(false);
+      return null;
+    }
+    if (packLoading || packRequested) {
+      if (redeemCode && remaining() <= 0) {
+        renderPackPanel(boot.pack || packCfg, redeemCode);
+      }
+      return redeemCode;
+    }
+    packLoading = true;
+    packRequested = true;
+    renderPackPanel(packCfg, null);
+    showStatus(i18n.pack_loading || "", "loading");
+    try {
+      const res = await fetch(boot.pack_endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          fingerprint,
+          profile: { name: (boot.profile && boot.profile.name) || "" },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        packRequested = false;
+        showStatus(data.message || i18n.pack_error || "", "error");
+        return null;
+      }
+      if (data.quota) applyQuota(data.quota);
+      if (data.pack) {
+        boot.pack = data.pack;
+      }
+      // Unlocked since last paint — clear pack UI (do not mint/show a new code).
+      if (remaining() > 0 || data.limited === false || !data.code) {
+        redeemCode = null;
+        packRequested = false;
+        setPackVisible(false);
+        showStatus("", "");
+        syncQuotaUi();
+        return null;
+      }
+      redeemCode = data.code || null;
+      renderPackPanel(data.pack || packCfg, redeemCode);
+      showStatus(i18n.limit || "", "error");
+      return redeemCode;
+    } catch (_) {
+      packRequested = false;
+      showStatus(i18n.pack_error || "", "error");
+      return null;
+    } finally {
+      packLoading = false;
+      syncQuotaUi(true);
+    }
+  }
+
+  function syncQuotaUi(fromPackFetch) {
     const left = remaining();
     if (quotaEl) {
       quotaEl.textContent = remainingLabel(left);
@@ -144,6 +354,22 @@
     if (sendBtn) sendBtn.disabled = blocked || busy;
     if (blocked) {
       showStatus(i18n.limit || "", "error");
+      if (!fromPackFetch && packCfg && packCfg.enabled) {
+        ensurePackCode(redeemCode);
+      } else if (!packCfg || !packCfg.enabled) {
+        setPackVisible(false);
+      }
+    } else {
+      redeemCode = null;
+      packRequested = false;
+      setPackVisible(false);
+      // Clear stale limit banner when credits are available again.
+      if (statusEl && statusEl.classList.contains("is-error")) {
+        const txt = statusEl.textContent || "";
+        if (!txt || txt === (i18n.limit || "") || txt === (i18n.pack_loading || "")) {
+          showStatus("", "");
+        }
+      }
     }
   }
 
@@ -209,6 +435,8 @@
   }
   appendMessage("assistant", i18n.welcome || "");
   syncQuotaUi();
+  // Re-read server credits after Activar (person-scoped bonus) without full reload races.
+  refreshQuotaFromServer();
 
   openBtn &&
     openBtn.addEventListener("click", (e) => {
@@ -222,6 +450,25 @@
       setOpen(false);
     }
   });
+
+  packCopyBtn &&
+    packCopyBtn.addEventListener("click", async () => {
+      if (!redeemCode) return;
+      try {
+        await navigator.clipboard.writeText(redeemCode);
+        packCopyBtn.textContent = i18n.pack_copied || "Copied";
+        setTimeout(() => {
+          packCopyBtn.textContent = i18n.pack_copy || "Copy";
+        }, 1600);
+      } catch (_) {
+        // Fallback: select code text
+        const range = document.createRange();
+        range.selectNodeContents(packCodeEl);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    });
 
   form &&
     form.addEventListener("submit", async (e) => {
@@ -273,8 +520,11 @@
 
         if (!res.ok || data.error) {
           if (res.status === 429 || data.code === "chat_limit") {
-            persistUsed(limit);
+            if (data.quota) applyQuota(data.quota);
+            else persistUsed(limit);
+            if (data.pack) boot.pack = data.pack;
             showStatus(data.message || i18n.limit || "", "error");
+            await ensurePackCode(data.redeem_code || null);
           } else {
             showStatus(data.message || i18n.error || "", "error");
           }
@@ -284,8 +534,8 @@
         if (!statelessChart && data.conversation_id) {
           conversationId = data.conversation_id;
         }
-        if (data.quota && typeof data.quota.used === "number") {
-          persistUsed(data.quota.used);
+        if (data.quota) {
+          applyQuota(data.quota);
         } else {
           persistUsed(used + 1);
         }

@@ -112,6 +112,7 @@ $welcomeKey = match ($chartType) {
     'transit' => 'chat.welcome.transit',
     default => 'chat.welcome.natal',
 };
+$pack = ChatQuota::packPublicConfig($config ?? []);
 $i18nPayload = [
     'open' => $t('chat.open'),
     'title' => $t('chat.title'),
@@ -124,16 +125,34 @@ $i18nPayload = [
     'limit' => $t('chat.limit'),
     'remaining' => $t('chat.remaining'),
     'welcome' => $t($welcomeKey),
+    'pack_title' => $t('chat.pack.title'),
+    'pack_lead' => $t('chat.pack.lead'),
+    'pack_amount_ars' => $t('chat.pack.amount_ars'),
+    'pack_amount_usd' => $t('chat.pack.amount_usd'),
+    'pack_holder' => $t('chat.pack.holder'),
+    'pack_alias' => $t('chat.pack.alias'),
+    'pack_cbu' => $t('chat.pack.cbu'),
+    'pack_email' => $t('chat.pack.email'),
+    'pack_code_label' => $t('chat.pack.code_label'),
+    'pack_code_hint' => $t('chat.pack.code_hint'),
+    'pack_loading' => $t('chat.pack.loading'),
+    'pack_error' => $t('chat.pack.error'),
+    'pack_copy' => $t('chat.pack.copy'),
+    'pack_copied' => $t('chat.pack.copied'),
 ];
 $boot = [
     'endpoint' => '/api/chat',
+    'pack_endpoint' => '/api/chat/pack',
+    'quota_endpoint' => '/api/chat/quota',
     'locale' => $lang ?? 'es',
     'profile' => $chatProfile,
     'chart' => $chatChart,
     'person_key' => $quota['person_key'] ?? ChatQuota::normalizePersonKey((string) ($chatProfile['name'] ?? '')),
-    'limit' => ChatQuota::MAX_QUERIES,
+    'limit' => (int) ($quota['limit'] ?? ChatQuota::FREE_QUERIES),
     'used' => $quota['used'],
     'remaining' => $quota['remaining'],
+    'bonus' => (int) ($quota['bonus'] ?? 0),
+    'pack' => $pack,
     'i18n' => $i18nPayload,
 ];
 ?>
@@ -182,6 +201,18 @@ $boot = [
     <p class="astro-chat-quota" id="astro-chat-quota" aria-live="polite"></p>
     <div class="astro-chat-messages" id="astro-chat-messages" role="log" aria-live="polite"></div>
     <p class="astro-chat-status" id="astro-chat-status" hidden></p>
+
+    <section class="astro-chat-pack" id="astro-chat-pack" hidden aria-live="polite">
+      <h3 class="astro-chat-pack-title" id="astro-chat-pack-title"></h3>
+      <p class="astro-chat-pack-lead" id="astro-chat-pack-lead"></p>
+      <ul class="astro-chat-pack-bank" id="astro-chat-pack-bank"></ul>
+      <div class="astro-chat-pack-code-row">
+        <span class="astro-chat-pack-code-label" id="astro-chat-pack-code-label"></span>
+        <code class="astro-chat-pack-code" id="astro-chat-pack-code"></code>
+        <button type="button" class="astro-chat-pack-copy" id="astro-chat-pack-copy" hidden></button>
+      </div>
+      <p class="astro-chat-pack-hint" id="astro-chat-pack-hint"></p>
+    </section>
 
     <form class="astro-chat-form" id="astro-chat-form">
       <label class="visually-hidden" for="astro-chat-input"><?= htmlspecialchars($t('chat.placeholder'), ENT_QUOTES, 'UTF-8') ?></label>

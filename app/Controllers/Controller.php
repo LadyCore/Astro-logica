@@ -26,6 +26,7 @@ abstract class Controller
         $t = static fn (string $key, array $replace = []): string => $i18n->t($key, $replace);
 
         extract($data, EXTR_SKIP);
+        $config = $this->config;
         $appName = $this->config['name'];
         $appUrl = $this->config['url'];
         $tagline = $t('tagline');
