@@ -23,6 +23,7 @@ final class SolarController extends Controller
         $chartSvg = null;
         $primaryBodies = [];
         $secondaryBodies = [];
+        $ascendant = null;
         $error = null;
         $astro = new AstroService($this->config);
 
@@ -41,8 +42,10 @@ final class SolarController extends Controller
                         );
                     }
                     $planets = $data['planets'] ?? [];
+                    $ascendant = PlanetMeanings::ascendantFromPayload($data, $locale);
                     $split = PlanetMeanings::splitPrimarySecondary(
-                        PlanetMeanings::positionsFromApi(is_array($planets) ? $planets : [], $locale)
+                        PlanetMeanings::positionsFromApi(is_array($planets) ? $planets : [], $locale),
+                        $ascendant
                     );
                     $primaryBodies = $split['primary'];
                     $secondaryBodies = $split['secondary'];
@@ -71,6 +74,7 @@ final class SolarController extends Controller
             'chartSvg' => $chartSvg,
             'primaryBodies' => $primaryBodies,
             'secondaryBodies' => $secondaryBodies,
+            'ascendant' => $ascendant,
             'error' => $error,
             'apiReady' => $astro->hasApiKey(),
             'pdfTemplateReady' => $templateReady,
@@ -114,7 +118,8 @@ final class SolarController extends Controller
             }
             $planets = $data['planets'] ?? [];
             $bodies = PlanetMeanings::positionsFromApi(is_array($planets) ? $planets : [], $locale);
-            $split = PlanetMeanings::splitPrimarySecondary($bodies);
+            $ascendant = PlanetMeanings::ascendantFromPayload($data, $locale);
+            $split = PlanetMeanings::splitPrimarySecondary($bodies, $ascendant);
             $ordered = array_merge($split['primary'], $split['secondary']);
             if ($ordered === []) {
                 throw new \RuntimeException($this->t('api.chart_missing'));
@@ -153,6 +158,7 @@ final class SolarController extends Controller
             'chartSvg' => null,
             'primaryBodies' => [],
             'secondaryBodies' => [],
+            'ascendant' => null,
             'error' => $message,
             'apiReady' => (new AstroService($this->config))->hasApiKey(),
             'pdfTemplateReady' => (new SolarReportPdfService($this->config))->templateExists(),
