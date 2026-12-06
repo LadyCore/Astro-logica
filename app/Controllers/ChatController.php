@@ -74,12 +74,13 @@ final class ChatController extends Controller
         $conversationId = mb_substr($conversationId, 0, 120);
 
         $tz = (string) ($this->config['timezone'] ?? 'America/Argentina/Buenos_Aires');
-        $referenceDate = (new \DateTimeImmutable('now', new \DateTimeZone($tz)))->format('Y-m-d');
+        $chart = $this->normalizeChart(is_array($body['chart'] ?? null) ? $body['chart'] : []);
+        $referenceDate = $this->referenceDateForChart($chart, $tz);
 
-        // FreeAstroAPI hosted chat sometimes returns natal facts with time_known:null
-        // even when profile.time_known=true; prepend confirmed birth facts so the model
-        // cannot invent "hora desconocida", and pin the answer language.
-        $apiMessage = $this->wrapMessageWithBirthContext($message, $profile, $locale);
+        // FreeAstroAPI hosted chat defaults to natal tools from profile. For solar/transit
+        // pages we inject the calculated placements + chart-type so answers match the UI.
+        // Also prepends confirmed birth facts (time_known quirk) and pins language.
+        $apiMessage = $this->wrapMessageWithBirthContext($message, $profile, $locale, $chart);
 
         $payload = [
             'message' => $apiMessage,
@@ -253,10 +254,102 @@ final class ChatController extends Controller
     }
 
     /**
-     * @param array<string, mixed> $profile
+     * @param array<string, mixed> $raw
+     * @return array<string, mixed>
      */
-    private function wrapMessageWithBirthContext(string $message, array $profile, string $locale): string
+    private function normalizeChart(array $raw): array
     {
+        $type = strtolower(trim((string) ($raw['type'] ?? 'natal')));
+        if (!in_array($type, ['natal', 'solar', 'transit'], true)) {
+            $type = 'natal';
+        }
+
+        $placements = [];
+        foreach (($raw['placements'] ?? []) as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $name = trim((string) ($row['name'] ?? ''));
+            $sign = trim((string) ($row['sign'] ?? ''));
+            if ($name === '' || $sign === '') {
+                continue;
+            }
+            $placements[] = [
+                'id' => trim((string) ($row['id'] ?? '')),
+                'name' => $name,
+                'sign' => $sign,
+                'degree' => trim((string) ($row['degree'] ?? '')),
+                'retrograde' => (bool) ($row['retrograde'] ?? false),
+            ];
+            if (count($placements) >= 16) {
+                break;
+            }
+        }
+
+        $chart = [
+            'type' => $type,
+            'label' => trim((string) ($raw['label'] ?? '')),
+            'placements' => $placements,
+        ];
+
+        if ($type === 'solar') {
+            $chart['solar_year'] = (int) ($raw['solar_year'] ?? date('Y'));
+            $chart['return_city'] = trim((string) ($raw['return_city'] ?? ''));
+            if (isset($raw['return_lat'], $raw['return_lng'])) {
+                $chart['return_lat'] = (float) $raw['return_lat'];
+                $chart['return_lng'] = (float) $raw['return_lng'];
+            }
+        }
+
+        if ($type === 'transit') {
+            $chart['transit_date'] = trim((string) ($raw['transit_date'] ?? ''));
+            $chart['current_city'] = trim((string) ($raw['current_city'] ?? ''));
+            if (isset($raw['current_lat'], $raw['current_lng'])) {
+                $chart['current_lat'] = (float) $raw['current_lat'];
+                $chart['current_lng'] = (float) $raw['current_lng'];
+            }
+        }
+
+        return $chart;
+    }
+
+    /**
+     * @param array<string, mixed> $chart
+     */
+    private function referenceDateForChart(array $chart, string $tz): string
+    {
+        $type = (string) ($chart['type'] ?? 'natal');
+        if ($type === 'transit') {
+            $when = (string) ($chart['transit_date'] ?? '');
+            if ($when !== '') {
+                try {
+                    $dt = new \DateTimeImmutable($when, new \DateTimeZone($tz));
+                    return $dt->format('Y-m-d');
+                } catch (\Throwable) {
+                    // fall through
+                }
+            }
+        }
+        if ($type === 'solar') {
+            $year = (int) ($chart['solar_year'] ?? 0);
+            if ($year >= 1900 && $year <= 2100) {
+                return sprintf('%04d-01-01', $year);
+            }
+        }
+
+        return (new \DateTimeImmutable('now', new \DateTimeZone($tz)))->format('Y-m-d');
+    }
+
+    /**
+     * @param array<string, mixed> $profile
+     * @param array<string, mixed> $chart
+     */
+    private function wrapMessageWithBirthContext(
+        string $message,
+        array $profile,
+        string $locale,
+        array $chart = [],
+    ): string {
         $name = (string) ($profile['name'] ?? 'Visitante');
         $date = sprintf(
             '%02d/%02d/%04d',
@@ -272,11 +365,14 @@ final class ChatController extends Controller
         $place = trim($city . ($coords !== '' ? ($city !== '' ? ' (' . $coords . ')' : $coords) : ''));
         $tz = (string) ($profile['tz_str'] ?? '');
         $timeKnown = !empty($profile['time_known']);
+        $chartType = (string) ($chart['type'] ?? 'natal');
+        $placementLines = $this->formatPlacementLines($chart, $locale);
 
         if ($locale === 'en') {
             $timeLine = $timeKnown
                 ? "Birth time: {$time} (time known = yes — use this exact time; do not say time is unknown)"
                 : 'Birth time: unknown (time_known = false)';
+            $chartLines = $this->chartInstructionLinesEn($chart, $placementLines);
             $block = implode("\n", array_filter([
                 '[Confirmed chart context — do not ignore]',
                 "Name: {$name}",
@@ -284,14 +380,16 @@ final class ChatController extends Controller
                 $timeLine,
                 $place !== '' ? "Place: {$place}" : null,
                 $tz !== '' ? "Timezone: {$tz}" : null,
+                ...$chartLines,
                 'Always answer in English.',
                 '',
                 'User question: ' . $message,
-            ], static fn ($line) => $line !== null));
+            ], static fn ($line) => $line !== null && $line !== ''));
         } else {
             $timeLine = $timeKnown
                 ? "Hora: {$time} (hora conocida = sí — usá esta hora exacta; no digas que la hora es desconocida)"
                 : 'Hora: desconocida (hora conocida = no)';
+            $chartLines = $this->chartInstructionLinesEs($chart, $placementLines);
             $block = implode("\n", array_filter([
                 '[Contexto de carta — datos confirmados de la consulta]',
                 "Nombre: {$name}",
@@ -299,10 +397,11 @@ final class ChatController extends Controller
                 $timeLine,
                 $place !== '' ? "Lugar: {$place}" : null,
                 $tz !== '' ? "Zona horaria: {$tz}" : null,
+                ...$chartLines,
                 'Respondé SIEMPRE en español.',
                 '',
                 'Pregunta: ' . $message,
-            ], static fn ($line) => $line !== null));
+            ], static fn ($line) => $line !== null && $line !== ''));
         }
 
         // Keep under FreeAstroAPI 4000-char message limit.
@@ -312,4 +411,144 @@ final class ChatController extends Controller
 
         return $block;
     }
+
+    /**
+     * @param array<string, mixed> $chart
+     * @return list<string>
+     */
+    private function formatPlacementLines(array $chart, string $locale): array
+    {
+        $lines = [];
+        foreach (($chart['placements'] ?? []) as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $name = (string) ($row['name'] ?? '');
+            $sign = (string) ($row['sign'] ?? '');
+            if ($name === '' || $sign === '') {
+                continue;
+            }
+            $deg = trim((string) ($row['degree'] ?? ''));
+            $rx = !empty($row['retrograde'])
+                ? ($locale === 'en' ? ' Rx' : ' Rx')
+                : '';
+            $lines[] = $deg !== ''
+                ? "{$name}: {$sign} {$deg}{$rx}"
+                : "{$name}: {$sign}{$rx}";
+        }
+        return $lines;
+    }
+
+    /**
+     * @param array<string, mixed> $chart
+     * @param list<string> $placementLines
+     * @return list<string>
+     */
+    private function chartInstructionLinesEs(array $chart, array $placementLines): array
+    {
+        $type = (string) ($chart['type'] ?? 'natal');
+        if ($type === 'solar') {
+            $year = (int) ($chart['solar_year'] ?? date('Y'));
+            $city = trim((string) ($chart['return_city'] ?? ''));
+            $lines = [
+                "Tipo de carta: REVOLUCIÓN SOLAR {$year} (NO uses la carta natal para planetas/signos).",
+                'Interpretá SOLO con las posiciones de la revolución solar listadas abajo.',
+            ];
+            if ($city !== '') {
+                $lines[] = "Ciudad de retorno: {$city}";
+            }
+            if ($placementLines !== []) {
+                $lines[] = 'Posiciones de la revolución solar:';
+                $lines = array_merge($lines, $placementLines);
+            }
+            return $lines;
+        }
+
+        if ($type === 'transit') {
+            $when = trim((string) ($chart['transit_date'] ?? ''));
+            $city = trim((string) ($chart['current_city'] ?? ''));
+            $lines = [
+                'Tipo de carta: TRÁNSITOS (cielo del momento sobre el natal — no confundas con posiciones natales solas).',
+                'Interpretá con las posiciones de tránsitos listadas abajo.',
+            ];
+            if ($when !== '') {
+                $lines[] = "Momento del tránsito: {$when}";
+            }
+            if ($city !== '') {
+                $lines[] = "Ciudad actual: {$city}";
+            }
+            if ($placementLines !== []) {
+                $lines[] = 'Posiciones de tránsitos:';
+                $lines = array_merge($lines, $placementLines);
+            }
+            return $lines;
+        }
+
+        $lines = [
+            'Tipo de carta: CARTA NATAL.',
+            'Interpretá con las posiciones natales listadas abajo.',
+        ];
+        if ($placementLines !== []) {
+            $lines[] = 'Posiciones natales:';
+            $lines = array_merge($lines, $placementLines);
+        }
+        return $lines;
+    }
+
+    /**
+     * @param array<string, mixed> $chart
+     * @param list<string> $placementLines
+     * @return list<string>
+     */
+    private function chartInstructionLinesEn(array $chart, array $placementLines): array
+    {
+        $type = (string) ($chart['type'] ?? 'natal');
+        if ($type === 'solar') {
+            $year = (int) ($chart['solar_year'] ?? date('Y'));
+            $city = trim((string) ($chart['return_city'] ?? ''));
+            $lines = [
+                "Chart type: SOLAR RETURN {$year} (do NOT use natal planet/sign placements).",
+                'Interpret ONLY with the solar-return positions listed below.',
+            ];
+            if ($city !== '') {
+                $lines[] = "Return city: {$city}";
+            }
+            if ($placementLines !== []) {
+                $lines[] = 'Solar return positions:';
+                $lines = array_merge($lines, $placementLines);
+            }
+            return $lines;
+        }
+
+        if ($type === 'transit') {
+            $when = trim((string) ($chart['transit_date'] ?? ''));
+            $city = trim((string) ($chart['current_city'] ?? ''));
+            $lines = [
+                'Chart type: TRANSITS (sky of the moment over the natal — do not confuse with natal-only positions).',
+                'Interpret with the transit positions listed below.',
+            ];
+            if ($when !== '') {
+                $lines[] = "Transit moment: {$when}";
+            }
+            if ($city !== '') {
+                $lines[] = "Current city: {$city}";
+            }
+            if ($placementLines !== []) {
+                $lines[] = 'Transit positions:';
+                $lines = array_merge($lines, $placementLines);
+            }
+            return $lines;
+        }
+
+        $lines = [
+            'Chart type: NATAL CHART.',
+            'Interpret with the natal positions listed below.',
+        ];
+        if ($placementLines !== []) {
+            $lines[] = 'Natal positions:';
+            $lines = array_merge($lines, $placementLines);
+        }
+        return $lines;
+    }
 }
+

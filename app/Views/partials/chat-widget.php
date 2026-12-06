@@ -5,6 +5,9 @@
  *
  * @var array<string, mixed>|null $form
  * @var string|null $chartSvg
+ * @var string|null $mode
+ * @var list<\App\Models\PlanetPosition> $primaryBodies
+ * @var list<\App\Models\PlanetPosition> $secondaryBodies
  * @var callable(string, array=): string $t
  * @var string $lang
  */
@@ -15,6 +18,13 @@ use App\Support\ChatQuota;
 if (empty($chartSvg) || !is_array($form ?? null)) {
     return;
 }
+
+$mode = (string) ($mode ?? 'carta-astral');
+$chartType = match ($mode) {
+    'revolucion-solar' => 'solar',
+    'transitos' => 'transit',
+    default => 'natal',
+};
 
 $profile = BirthForm::toBirthPayload($form);
 // Full FreeAstroAPI chat profile (docs): date + time + place/coords/tz.
@@ -38,7 +48,63 @@ $chatProfile = [
 if ($timeKnown) {
     $chatProfile['time_known'] = true;
 }
+
+/** @param list<\App\Models\PlanetPosition> $bodies */
+$serializeBodies = static function (array $bodies): array {
+    $out = [];
+    foreach ($bodies as $body) {
+        if (!($body instanceof \App\Models\PlanetPosition)) {
+            continue;
+        }
+        $out[] = [
+            'id' => $body->id,
+            'name' => $body->name,
+            'sign' => $body->sign,
+            'sign_id' => $body->signId,
+            'degree' => $body->degreeFormatted(),
+            'retrograde' => $body->retrograde,
+        ];
+    }
+    return $out;
+};
+
+$primaryBodies = is_array($primaryBodies ?? null) ? $primaryBodies : [];
+$secondaryBodies = is_array($secondaryBodies ?? null) ? $secondaryBodies : [];
+$placements = array_merge(
+    $serializeBodies($primaryBodies),
+    $serializeBodies($secondaryBodies),
+);
+
+$chatChart = [
+    'type' => $chartType,
+    'label' => match ($chartType) {
+        'solar' => $t('chat.chart.solar'),
+        'transit' => $t('chat.chart.transit'),
+        default => $t('chat.chart.natal'),
+    },
+    'placements' => $placements,
+];
+
+if ($chartType === 'solar') {
+    $chatChart['solar_year'] = (int) ($form['solar_year'] ?? date('Y'));
+    $chatChart['return_city'] = (string) ($form['return_city'] ?? $form['current_city'] ?? $form['city'] ?? '');
+    $chatChart['return_lat'] = (float) ($form['return_lat'] ?? $form['current_lat'] ?? $form['lat'] ?? 0);
+    $chatChart['return_lng'] = (float) ($form['return_lng'] ?? $form['current_lng'] ?? $form['lng'] ?? 0);
+}
+
+if ($chartType === 'transit') {
+    $chatChart['transit_date'] = (string) ($form['transit_date'] ?? '');
+    $chatChart['current_city'] = (string) ($form['current_city'] ?? '');
+    $chatChart['current_lat'] = (float) ($form['current_lat'] ?? 0);
+    $chatChart['current_lng'] = (float) ($form['current_lng'] ?? 0);
+}
+
 $quota = ChatQuota::status(null, (string) ($chatProfile['name'] ?? ''));
+$welcomeKey = match ($chartType) {
+    'solar' => 'chat.welcome.solar',
+    'transit' => 'chat.welcome.transit',
+    default => 'chat.welcome.natal',
+};
 $i18nPayload = [
     'open' => $t('chat.open'),
     'title' => $t('chat.title'),
@@ -50,12 +116,13 @@ $i18nPayload = [
     'error' => $t('chat.error'),
     'limit' => $t('chat.limit'),
     'remaining' => $t('chat.remaining'),
-    'welcome' => $t('chat.welcome'),
+    'welcome' => $t($welcomeKey),
 ];
 $boot = [
     'endpoint' => '/api/chat',
     'locale' => $lang ?? 'es',
     'profile' => $chatProfile,
+    'chart' => $chatChart,
     'person_key' => $quota['person_key'] ?? ChatQuota::normalizePersonKey((string) ($chatProfile['name'] ?? '')),
     'limit' => ChatQuota::MAX_QUERIES,
     'used' => $quota['used'],

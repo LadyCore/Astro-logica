@@ -239,6 +239,7 @@
           body: JSON.stringify({
             message,
             profile: boot.profile,
+            chart: boot.chart || null,
             locale: boot.locale || "es",
             conversation_id: conversationId,
             fingerprint,
