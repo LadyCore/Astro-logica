@@ -46,6 +46,9 @@ return [
     'solar.submit' => 'Calcular revolución solar',
     'solar.empty' => 'Indicá el año de retorno para ver la rueda de tu revolución solar.',
     'solar.interp_title' => 'Interpretación de la revolución',
+    'solar.pdf_download' => 'Descargar reporte PDF',
+    'solar.pdf_missing' => 'Falta la plantilla PDF en storage/templates/revolucion-solar.pdf',
+    'solar.pdf_need_chart' => 'Configurá la API key para habilitar la descarga del PDF.',
 
     'transit.eyebrow' => 'Cielo sobre tu natal',
     'transit.title' => 'Tránsitos',
@@ -54,6 +57,9 @@ return [
     'transit.submit' => 'Calcular tránsitos',
     'transit.empty' => 'Elegí el momento y el lugar actual para ver la bi-rueda de tránsitos.',
     'transit.interp_title' => 'Interpretación de los tránsitos',
+    'transit.pdf_download' => 'Descargar reporte PDF',
+    'transit.pdf_missing' => 'Falta la plantilla PDF en storage/templates/transitos.pdf',
+    'transit.pdf_need_chart' => 'Configurá la API key para habilitar la descarga del PDF.',
 
     'horoscope.eyebrow' => 'Horóscopo diario',
     'horoscope.title' => 'Tu Horóscopo',

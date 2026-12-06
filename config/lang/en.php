@@ -46,6 +46,9 @@ return [
     'solar.submit' => 'Calculate solar return',
     'solar.empty' => 'Choose the return year to see your solar return wheel.',
     'solar.interp_title' => 'Solar return interpretation',
+    'solar.pdf_download' => 'Download PDF report',
+    'solar.pdf_missing' => 'Missing PDF template at storage/templates/revolucion-solar.pdf',
+    'solar.pdf_need_chart' => 'Set the API key to enable PDF download.',
 
     'transit.eyebrow' => 'Sky over your natal',
     'transit.title' => 'Transits',
@@ -54,6 +57,9 @@ return [
     'transit.submit' => 'Calculate transits',
     'transit.empty' => 'Choose the moment and current place to see the transit bi-wheel.',
     'transit.interp_title' => 'Transit interpretation',
+    'transit.pdf_download' => 'Download PDF report',
+    'transit.pdf_missing' => 'Missing PDF template at storage/templates/transitos.pdf',
+    'transit.pdf_need_chart' => 'Set the API key to enable PDF download.',
 
     'horoscope.eyebrow' => 'Daily horoscope',
     'horoscope.title' => 'Your Horoscope',

@@ -52,4 +52,10 @@ return [
 
     // Natal PDF overlay layout (Canva template + stamp coordinates).
     'natal_report' => require __DIR__ . '/natal_report.php',
+
+    // Solar Return PDF overlay layout (Canva template + stamp coordinates).
+    'solar_report' => require __DIR__ . '/solar_report.php',
+
+    // Transits PDF overlay layout (Canva template + stamp coordinates).
+    'transit_report' => require __DIR__ . '/transit_report.php',
 ];

@@ -22,9 +22,11 @@ $routes = [
 
     'GET /revolucion-solar' => [\App\Controllers\SolarController::class, 'index'],
     'POST /revolucion-solar' => [\App\Controllers\SolarController::class, 'index'],
+    'POST /revolucion-solar/pdf' => [\App\Controllers\SolarController::class, 'pdf'],
 
     'GET /transitos' => [\App\Controllers\TransitController::class, 'index'],
     'POST /transitos' => [\App\Controllers\TransitController::class, 'index'],
+    'POST /transitos/pdf' => [\App\Controllers\TransitController::class, 'pdf'],
 
     'GET /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
     'POST /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
