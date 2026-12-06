@@ -4,6 +4,7 @@
 /** @var string|null $chartSvg */
 /** @var list<\App\Models\PlanetPosition> $primaryBodies */
 /** @var list<\App\Models\PlanetPosition> $secondaryBodies */
+/** @var \App\Models\PlanetPosition|null $ascendant */
 /** @var string|null $error */
 /** @var bool $apiReady */
 /** @var bool $pdfReady */
@@ -14,6 +15,7 @@
 $mode = 'carta-astral';
 $primaryBodies = $primaryBodies ?? [];
 $secondaryBodies = $secondaryBodies ?? [];
+$ascendant = $ascendant ?? null;
 $pdfReady = $pdfReady ?? false;
 $pdfTemplateReady = $pdfTemplateReady ?? $pdfReady;
 $canDownloadPdf = $canDownloadPdf ?? false;
@@ -57,6 +59,7 @@ $canDownloadPdf = $canDownloadPdf ?? false;
         <div class="feature-chart ivory-panel" aria-label="<?= htmlspecialchars($t('carta.title'), ENT_QUOTES, 'UTF-8') ?>">
           <?= $chartSvg ?>
         </div>
+        <?php require dirname(__DIR__) . '/partials/chart-ascendant.php'; ?>
       <?php elseif ($submitted && !$error): ?>
         <p class="feature-empty"><?= htmlspecialchars($t('carta.generating'), ENT_QUOTES, 'UTF-8') ?></p>
       <?php else: ?>

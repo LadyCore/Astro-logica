@@ -23,10 +23,11 @@ $renderCard = static function (\App\Models\PlanetPosition $body) use ($lang): vo
     $name = PlanetMeanings::bodyName($bid, $lang);
     $signName = PlanetMeanings::signName($sid, $lang);
     $note = PlanetMeanings::forBody($body, $lang);
+    $isAngle = $bid === 'asc';
     ?>
-    <article class="planet-card">
+    <article class="planet-card<?= $isAngle ? ' is-angle' : '' ?>">
       <div class="planet-card-top">
-        <span class="planet-glyph"><?= PlanetMeanings::BODY_GLYPH[$bid] ?? '·' ?></span>
+        <span class="planet-glyph<?= $isAngle ? ' is-asc' : '' ?>"><?= PlanetMeanings::BODY_GLYPH[$bid] ?? '·' ?></span>
         <h3><?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?></h3>
       </div>
       <p class="planet-sign">

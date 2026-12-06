@@ -100,6 +100,8 @@ return [
     'form.current_lat' => 'Lat. actual',
     'form.current_lng' => 'Lng. actual',
 
+    'chart.ascendant' => 'Ascendente',
+
     'interp.lead' => 'Los matices de cada planeta en su signo, en la misma clave que el Cielo del día.',
     'interp.primary' => 'Planetas personales',
     'interp.secondary' => 'Planetas exteriores',
@@ -122,6 +124,7 @@ return [
     'sign.aquarius' => 'Acuario',
     'sign.pisces' => 'Piscis',
 
+    'body.asc' => 'Ascendente',
     'body.sun' => 'Sol',
     'body.moon' => 'Luna',
     'body.mercury' => 'Mercurio',
