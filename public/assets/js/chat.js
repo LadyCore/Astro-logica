@@ -40,6 +40,10 @@
   used = Math.min(limit, Math.max(0, used));
 
   const fingerprint = ensureFingerprint();
+  const chartType = String((boot.chart && boot.chart.type) || "natal").toLowerCase();
+  // Solar/transit: FreeAstroAPI has no solar-return chat tool; each turn is stateless with
+  // full calculated placements so natal thread memory cannot overwrite the on-screen chart.
+  const statelessChart = chartType === "solar" || chartType === "transit";
 
   function remaining() {
     return Math.max(0, limit - used);
@@ -233,18 +237,24 @@
         Math.random().toString(36).slice(2, 10);
 
       try {
+        const payload = {
+          message,
+          profile: boot.profile,
+          // Always re-send calculated placements (incl. Asc) so every turn matches the UI.
+          chart: boot.chart || null,
+          locale: boot.locale || "es",
+          fingerprint,
+          idempotency_key: idempotency,
+        };
+        // Natal keeps thread memory; solar/transit omit conversation_id (server uses memory=request).
+        if (!statelessChart && conversationId) {
+          payload.conversation_id = conversationId;
+        }
+
         const res = await fetch(boot.endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({
-            message,
-            profile: boot.profile,
-            chart: boot.chart || null,
-            locale: boot.locale || "es",
-            conversation_id: conversationId,
-            fingerprint,
-            idempotency_key: idempotency,
-          }),
+          body: JSON.stringify(payload),
         });
         const data = await res.json().catch(() => ({}));
 
@@ -258,7 +268,7 @@
           return;
         }
 
-        if (data.conversation_id) {
+        if (!statelessChart && data.conversation_id) {
           conversationId = data.conversation_id;
         }
         if (data.quota && typeof data.quota.used === "number") {

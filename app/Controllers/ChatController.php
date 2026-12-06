@@ -76,6 +76,11 @@ final class ChatController extends Controller
         $tz = (string) ($this->config['timezone'] ?? 'America/Argentina/Buenos_Aires');
         $chart = $this->normalizeChart(is_array($body['chart'] ?? null) ? $body['chart'] : []);
         $referenceDate = $this->referenceDateForChart($chart, $tz);
+        $chartType = (string) ($chart['type'] ?? 'natal');
+        // Hosted Western chat tools are natal/horoscope/transit/synastry — no solar-return
+        // tool. Thread memory + natal tools made later turns ignore our injected solar
+        // placements. Solar/transit: stateless request memory + placements every turn.
+        $statelessChart = in_array($chartType, ['solar', 'transit'], true);
 
         // FreeAstroAPI hosted chat defaults to natal tools from profile. For solar/transit
         // pages we inject the calculated placements + chart-type so answers match the UI.
@@ -84,15 +89,21 @@ final class ChatController extends Controller
 
         $payload = [
             'message' => $apiMessage,
-            'memory' => 'thread',
+            'memory' => $statelessChart ? 'request' : 'thread',
             'profile' => $profile,
             'locale' => $locale === 'en' ? 'en' : 'es',
             'tone' => 'clear',
             'reference_date' => $referenceDate,
             'debug' => false,
         ];
-        if ($conversationId !== '') {
+        if (!$statelessChart && $conversationId !== '') {
             $payload['conversation_id'] = $conversationId;
+        }
+        if ($statelessChart) {
+            $history = $this->normalizeHistory(is_array($body['history'] ?? null) ? $body['history'] : []);
+            if ($history !== []) {
+                $payload['history'] = $history;
+            }
         }
 
         $idempotency = isset($body['idempotency_key'])
@@ -142,9 +153,12 @@ final class ChatController extends Controller
 
         $this->json(200, [
             'reply' => $reply,
-            'conversation_id' => is_string($result['conversation_id'] ?? null)
-                ? (string) $result['conversation_id']
-                : null,
+            // Solar/transit stay stateless so the client does not reuse a natal-poisoned thread.
+            'conversation_id' => $statelessChart
+                ? null
+                : (is_string($result['conversation_id'] ?? null)
+                    ? (string) $result['conversation_id']
+                    : null),
             'needs_birth_data' => (bool) ($result['needs_birth_data'] ?? false),
             'quota' => [
                 'used' => $after['used'],
@@ -281,10 +295,23 @@ final class ChatController extends Controller
                 'degree' => trim((string) ($row['degree'] ?? '')),
                 'retrograde' => (bool) ($row['retrograde'] ?? false),
             ];
-            if (count($placements) >= 16) {
+            if (count($placements) >= 20) {
                 break;
             }
         }
+
+        // Prefer Ascendente first so element/angle answers see it before planets.
+        usort($placements, static function (array $a, array $b): int {
+            $rank = static function (array $row): int {
+                $id = strtolower((string) ($row['id'] ?? ''));
+                $name = strtolower((string) ($row['name'] ?? ''));
+                if ($id === 'asc' || str_contains($name, 'ascend')) {
+                    return 0;
+                }
+                return 1;
+            };
+            return $rank($a) <=> $rank($b);
+        });
 
         $chart = [
             'type' => $type,
@@ -341,6 +368,38 @@ final class ChatController extends Controller
     }
 
     /**
+     * Client-managed history for memory=request (solar/transit). Max 12 turns.
+     *
+     * @param list<mixed> $raw
+     * @return list<array{role: string, content: string}>
+     */
+    private function normalizeHistory(array $raw): array
+    {
+        $out = [];
+        foreach ($raw as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $role = strtolower(trim((string) ($row['role'] ?? '')));
+            if (!in_array($role, ['user', 'assistant'], true)) {
+                continue;
+            }
+            $content = trim((string) ($row['content'] ?? $row['text'] ?? ''));
+            if ($content === '') {
+                continue;
+            }
+            $out[] = [
+                'role' => $role,
+                'content' => mb_substr($content, 0, 1500),
+            ];
+            if (count($out) >= 12) {
+                break;
+            }
+        }
+        return $out;
+    }
+
+    /**
      * @param array<string, mixed> $profile
      * @param array<string, mixed> $chart
      */
@@ -365,48 +424,58 @@ final class ChatController extends Controller
         $place = trim($city . ($coords !== '' ? ($city !== '' ? ' (' . $coords . ')' : $coords) : ''));
         $tz = (string) ($profile['tz_str'] ?? '');
         $timeKnown = !empty($profile['time_known']);
-        $chartType = (string) ($chart['type'] ?? 'natal');
         $placementLines = $this->formatPlacementLines($chart, $locale);
+        $chartType = (string) ($chart['type'] ?? 'natal');
+        $questionPrefix = $locale === 'en' ? 'User question: ' : 'Pregunta: ';
+        $questionLine = $questionPrefix . $message;
 
         if ($locale === 'en') {
             $timeLine = $timeKnown
                 ? "Birth time: {$time} (time known = yes — use this exact time; do not say time is unknown)"
                 : 'Birth time: unknown (time_known = false)';
             $chartLines = $this->chartInstructionLinesEn($chart, $placementLines);
-            $block = implode("\n", array_filter([
-                '[Confirmed chart context — do not ignore]',
+            $identity = array_values(array_filter([
                 "Name: {$name}",
                 "Birth date: {$date}",
                 $timeLine,
                 $place !== '' ? "Place: {$place}" : null,
                 $tz !== '' ? "Timezone: {$tz}" : null,
-                ...$chartLines,
-                'Always answer in English.',
-                '',
-                'User question: ' . $message,
             ], static fn ($line) => $line !== null && $line !== ''));
+            // Chart-type + placements FIRST so natal tools cannot bury them.
+            $block = implode("\n", array_merge(
+                ['[AUTHORITATIVE chart context — overrides any natal tool facts]'],
+                $chartLines,
+                $identity,
+                ['Always answer in English.', '', $questionLine],
+            ));
         } else {
             $timeLine = $timeKnown
                 ? "Hora: {$time} (hora conocida = sí — usá esta hora exacta; no digas que la hora es desconocida)"
                 : 'Hora: desconocida (hora conocida = no)';
             $chartLines = $this->chartInstructionLinesEs($chart, $placementLines);
-            $block = implode("\n", array_filter([
-                '[Contexto de carta — datos confirmados de la consulta]',
+            $identity = array_values(array_filter([
                 "Nombre: {$name}",
                 "Fecha de nacimiento: {$date}",
                 $timeLine,
                 $place !== '' ? "Lugar: {$place}" : null,
                 $tz !== '' ? "Zona horaria: {$tz}" : null,
-                ...$chartLines,
-                'Respondé SIEMPRE en español.',
-                '',
-                'Pregunta: ' . $message,
             ], static fn ($line) => $line !== null && $line !== ''));
+            $block = implode("\n", array_merge(
+                ['[Contexto AUTORITATIVO de carta — anula cualquier dato natal de herramientas]'],
+                $chartLines,
+                $identity,
+                ['Respondé SIEMPRE en español.', '', $questionLine],
+            ));
         }
 
-        // Keep under FreeAstroAPI 4000-char message limit.
+        // Keep under FreeAstroAPI 4000-char message limit without chopping the question.
         if (mb_strlen($block) > 4000) {
-            return mb_substr($block, 0, 4000);
+            $overhead = mb_strlen($questionLine) + 2;
+            $head = mb_substr($block, 0, max(0, 4000 - $overhead));
+            $block = rtrim($head) . "\n\n" . $questionLine;
+            if (mb_strlen($block) > 4000) {
+                $block = mb_substr($block, 0, 4000);
+            }
         }
 
         return $block;
@@ -451,15 +520,19 @@ final class ChatController extends Controller
             $year = (int) ($chart['solar_year'] ?? date('Y'));
             $city = trim((string) ($chart['return_city'] ?? ''));
             $lines = [
-                "Tipo de carta: REVOLUCIÓN SOLAR {$year} (NO uses la carta natal para planetas/signos).",
-                'Interpretá SOLO con las posiciones de la revolución solar listadas abajo.',
+                "Tipo de carta en pantalla: REVOLUCIÓN SOLAR {$year}.",
+                'REGLAS OBLIGATORIAS: interpretá SOLO esta revolución solar. Nunca digas «carta natal». Nunca uses posiciones natales.',
+                'Si una herramienta interna devuelve planetas/signos distintos a la lista de abajo, IGNORALA — la lista es la única fuente válida (incluye Ascendente).',
+                'Nombrá el tipo como «revolución solar» o «carta de retorno».',
             ];
             if ($city !== '') {
                 $lines[] = "Ciudad de retorno: {$city}";
             }
             if ($placementLines !== []) {
-                $lines[] = 'Posiciones de la revolución solar:';
+                $lines[] = 'Posiciones calculadas de la revolución solar (fuente única):';
                 $lines = array_merge($lines, $placementLines);
+            } else {
+                $lines[] = 'ADVERTENCIA: no llegaron posiciones; pedí recalcular la revolución antes de inventar signos.';
             }
             return $lines;
         }
@@ -468,8 +541,10 @@ final class ChatController extends Controller
             $when = trim((string) ($chart['transit_date'] ?? ''));
             $city = trim((string) ($chart['current_city'] ?? ''));
             $lines = [
-                'Tipo de carta: TRÁNSITOS (cielo del momento sobre el natal — no confundas con posiciones natales solas).',
-                'Interpretá con las posiciones de tránsitos listadas abajo.',
+                'Tipo de carta en pantalla: TRÁNSITOS (cielo del momento).',
+                'REGLAS OBLIGATORIAS: interpretá SOLO con las posiciones de tránsitos listadas abajo. Nunca digas «carta natal» como si fuera esta vista.',
+                'Si una herramienta interna muestra posiciones natales distintas, IGNORALA — la lista de abajo manda (incluye Ascendente si está).',
+                'Nombrá el tipo como «tránsitos» o «cielo de este momento».',
             ];
             if ($when !== '') {
                 $lines[] = "Momento del tránsito: {$when}";
@@ -478,8 +553,10 @@ final class ChatController extends Controller
                 $lines[] = "Ciudad actual: {$city}";
             }
             if ($placementLines !== []) {
-                $lines[] = 'Posiciones de tránsitos:';
+                $lines[] = 'Posiciones calculadas de tránsitos (fuente única):';
                 $lines = array_merge($lines, $placementLines);
+            } else {
+                $lines[] = 'ADVERTENCIA: no llegaron posiciones; pedí recalcular los tránsitos antes de inventar signos.';
             }
             return $lines;
         }
@@ -507,15 +584,19 @@ final class ChatController extends Controller
             $year = (int) ($chart['solar_year'] ?? date('Y'));
             $city = trim((string) ($chart['return_city'] ?? ''));
             $lines = [
-                "Chart type: SOLAR RETURN {$year} (do NOT use natal planet/sign placements).",
-                'Interpret ONLY with the solar-return positions listed below.',
+                "On-screen chart type: SOLAR RETURN {$year}.",
+                'HARD RULES: interpret ONLY this solar return. Never say “natal chart”. Never use natal planet/sign placements.',
+                'If an internal tool returns different planets/signs than the list below, IGNORE it — the list is the only valid source (includes Ascendant).',
+                'Call the chart a “solar return” or “return chart”.',
             ];
             if ($city !== '') {
                 $lines[] = "Return city: {$city}";
             }
             if ($placementLines !== []) {
-                $lines[] = 'Solar return positions:';
+                $lines[] = 'Calculated solar-return positions (sole source):';
                 $lines = array_merge($lines, $placementLines);
+            } else {
+                $lines[] = 'WARNING: no positions arrived; ask to recalculate the solar return before inventing signs.';
             }
             return $lines;
         }
@@ -524,8 +605,10 @@ final class ChatController extends Controller
             $when = trim((string) ($chart['transit_date'] ?? ''));
             $city = trim((string) ($chart['current_city'] ?? ''));
             $lines = [
-                'Chart type: TRANSITS (sky of the moment over the natal — do not confuse with natal-only positions).',
-                'Interpret with the transit positions listed below.',
+                'On-screen chart type: TRANSITS (sky of this moment).',
+                'HARD RULES: interpret ONLY with the transit positions listed below. Never call this view a natal chart.',
+                'If an internal tool shows conflicting natal positions, IGNORE it — the list below wins (includes Ascendant when present).',
+                'Call the chart “transits” or “the sky of this moment”.',
             ];
             if ($when !== '') {
                 $lines[] = "Transit moment: {$when}";
@@ -534,8 +617,10 @@ final class ChatController extends Controller
                 $lines[] = "Current city: {$city}";
             }
             if ($placementLines !== []) {
-                $lines[] = 'Transit positions:';
+                $lines[] = 'Calculated transit positions (sole source):';
                 $lines = array_merge($lines, $placementLines);
+            } else {
+                $lines[] = 'WARNING: no positions arrived; ask to recalculate transits before inventing signs.';
             }
             return $lines;
         }
