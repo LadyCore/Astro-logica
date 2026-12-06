@@ -34,11 +34,11 @@ Never put the key in browser / `NEXT_PUBLIC_*` / client JS. Docs map: https://ww
 
 ## Chat pack (bank transfer, no Mercado Pago)
 
-When the free 3 chat queries for a person are used up, the widget shows transfer instructions, contact email, and a short redeem code. The person transfers offline and emails the code. Euge unlocks with a **secret** URL (token stays in `.env` — never embedded in the public chat HTML).
+When the free 3 chat queries for a person are used up, the widget shows transfer instructions, contact email, and a short redeem code. The person transfers offline and emails the code. Euge activates packs on a **simple admin page** (token stays in `.env` — never in the buyer chat UI).
 
 | Variable | Purpose |
 | --- | --- |
-| `UNLOCK_TOKEN` | Long random secret for `/desbloquear` (never commit the real value) |
+| `UNLOCK_TOKEN` | Long random secret / admin key (never commit the real value) |
 | `BANK_ALIAS` | Alias shown in the chat UI |
 | `BANK_CBU` | CBU/CVU shown in the chat UI |
 | `BANK_HOLDER` | Account holder name |
@@ -47,19 +47,18 @@ When the free 3 chat queries for a person are used up, the widget shows transfer
 | `PACK_PRICE_ARS` | Optional manual ARS amount to display |
 | `PACK_QUERIES` | Queries granted per paid code (default `3`) |
 
-**Euge bookmark (once):**
+**Admin page (Hostinger / production):**
 
 ```text
-https://TU-DOMINIO/desbloquear?token=YOUR_UNLOCK_TOKEN
+https://TU-DOMINIO/admin/desbloquear
 ```
 
-Open that link → paste the code in the form. Or unlock in one shot:
+1. Open that URL (or `/admin/desbloquear?token=YOUR_UNLOCK_TOKEN` once).
+2. Sign in with `UNLOCK_TOKEN` if asked.
+3. Bookmark the permanent link shown on the page.
+4. Paste the client code → **Activar** → +pack queries.
 
-```text
-GET /desbloquear?token=UNLOCK_TOKEN&codigo=XXXXXX
-```
-
-Codes and quotas are stored as JSON under `storage/cache/chat-unlocks/` and `storage/cache/chat-quota/` (Hostinger-friendly; no admin SPA). Pack UI appears only when `BANK_ALIAS` or `BANK_CBU` is set.
+Legacy `/desbloquear` redirects to `/admin/desbloquear`. Codes/quotas live as JSON under `storage/cache/` (Hostinger-friendly). Pack UI appears only when `BANK_ALIAS` or `BANK_CBU` is set.
 
 ## PDF chart reports (natal / solar / transits)
 

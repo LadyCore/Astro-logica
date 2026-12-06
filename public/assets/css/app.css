@@ -2105,14 +2105,6 @@ body.page-home #main {
   margin-top: 0.55rem;
 }
 
-.astro-chat-pack-ops {
-  margin: 0.45rem 0 0;
-  font-size: 0.7rem;
-  line-height: 1.4;
-  color: color-mix(in srgb, var(--muted) 85%, var(--gold));
-  opacity: 0.9;
-}
-
 .astro-chat-pack-bank {
   list-style: none;
   margin: 0.55rem 0 0;

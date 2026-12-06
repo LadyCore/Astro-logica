@@ -35,9 +35,11 @@ $routes = [
     'POST /api/chat' => [\App\Controllers\ChatController::class, 'ask'],
     // Bank-transfer pack: issue / reuse redeem code when free queries are exhausted
     'POST /api/chat/pack' => [\App\Controllers\ChatController::class, 'pack'],
-    // Secret unlock for Euge only (token from .env). POST accepts form with codigo.
-    'GET /desbloquear' => [\App\Controllers\UnlockController::class, 'unlock'],
-    'POST /desbloquear' => [\App\Controllers\UnlockController::class, 'unlock'],
+    // Admin unlock page for Euge (UNLOCK_TOKEN). Legacy /desbloquear redirects here.
+    'GET /admin/desbloquear' => [\App\Controllers\UnlockController::class, 'admin'],
+    'POST /admin/desbloquear' => [\App\Controllers\UnlockController::class, 'admin'],
+    'GET /desbloquear' => [\App\Controllers\UnlockController::class, 'redirectLegacy'],
+    'POST /desbloquear' => [\App\Controllers\UnlockController::class, 'redirectLegacy'],
 ];
 
 $key = $method . ' ' . $uri;

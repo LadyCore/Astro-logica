@@ -8,103 +8,162 @@ use App\Support\ChatQuota;
 use App\Support\ChatUnlockStore;
 
 /**
- * Secret unlock URL for Euge:
- * - GET /desbloquear?token=…&codigo=… → mark paid
- * - GET /desbloquear?token=… (no codigo) → paste-code form (bookmark once)
- * - POST /desbloquear with token + codigo → same as GET unlock
+ * Admin unlock for Euge (bank-transfer chat packs).
+ *
+ * Primary: GET|POST /admin/desbloquear
+ * - Login with UNLOCK_TOKEN (URL ?token=… or password form) → session cookie
+ * - Authenticated: paste client code → Activar → +PACK_QUERIES
+ * - Shows permanent bookmark URL once logged in
+ *
+ * Legacy: /desbloquear redirects here (query string preserved).
  */
 final class UnlockController extends Controller
 {
-    public function unlock(): void
+    private const COOKIE = 'astro_pack_admin';
+
+    private const COOKIE_TTL = 60 * 60 * 24 * 90;
+
+    public function redirectLegacy(): void
+    {
+        $qs = $_SERVER['QUERY_STRING'] ?? '';
+        $target = '/admin/desbloquear' . ($qs !== '' ? '?' . $qs : '');
+        // 307 keeps POST body when old bookmarks still hit /desbloquear.
+        $code = (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') ? 307 : 302;
+        header('Location: ' . $target, true, $code);
+        exit;
+    }
+
+    public function admin(): void
     {
         $expected = trim((string) ($this->config['chat_pack']['unlock_token'] ?? ''));
-        $token = $this->requestToken();
-        $codigo = ChatUnlockStore::normalizeCode($this->requestCodigo());
-
         $pack = ChatQuota::packPublicConfig($this->config);
-        $appUrl = $this->publicBaseUrl();
-        $bookmarkUrl = $this->bookmarkUrl($appUrl, $token);
-
-        $status = 'error';
-        $http = 400;
-        $title = $this->t('unlock.title');
-        $message = '';
-        $detail = null;
-        $showForm = false;
+        $baseUrl = $this->publicBaseUrl();
+        $queries = (int) ($pack['queries'] ?? 3);
 
         if ($expected === '') {
-            $http = 503;
-            $message = $this->t('unlock.not_configured');
-        } elseif ($token === '' || !hash_equals($expected, $token)) {
-            $http = 403;
-            $message = $this->t('unlock.bad_token');
-        } elseif ($codigo === '') {
-            // Valid token, no code yet → ops form (safe to bookmark with token only).
-            $http = 200;
-            $status = 'form';
-            $showForm = true;
-            $message = $this->t('unlock.form_lead');
-        } else {
-            $result = ChatUnlockStore::markPaid($codigo);
-            if (!$result['ok'] && ($result['error'] ?? '') === 'not_found') {
-                $http = 404;
-                $message = $this->t('unlock.not_found', ['code' => $codigo]);
-                // Still show the form so Euge can retry without retyping the token.
-                $showForm = true;
-                $status = 'form';
-            } elseif (($result['error'] ?? '') === 'already_paid') {
-                $http = 200;
-                $status = 'ok';
-                $record = $result['record'] ?? [];
-                $queries = (int) ($record['pack_queries'] ?? $pack['queries']);
-                $person = (string) ($record['person_key'] ?? '');
-                $message = $this->t('unlock.already', [
-                    'code' => $codigo,
-                    'queries' => (string) $queries,
-                    'person' => $person !== '' ? $person : 'anon',
-                ]);
-                $detail = $record;
-            } elseif (!$result['ok']) {
-                $http = 400;
-                $message = $this->t('unlock.failed');
-                $showForm = true;
-                $status = 'form';
+            $this->renderAdmin([
+                'authed' => false,
+                'status' => 'error',
+                'message' => $this->t('admin.unlock.not_configured'),
+                'detail' => null,
+                'bookmarkUrl' => '',
+                'pack' => $pack,
+            ], 503);
+            return;
+        }
+
+        // Accept token from URL or login form; establish cookie session.
+        $incomingToken = $this->incomingToken();
+        if ($incomingToken !== '' && hash_equals($expected, $incomingToken)) {
+            $this->setAuthCookie($expected);
+        }
+
+        $authed = $this->isAuthed($expected) || (
+            $incomingToken !== '' && hash_equals($expected, $incomingToken)
+        );
+
+        if (!$authed) {
+            $badAttempt = $incomingToken !== '' || $this->isLoginPost();
+            $this->renderAdmin([
+                'authed' => false,
+                'status' => $badAttempt ? 'error' : 'login',
+                'message' => $badAttempt
+                    ? $this->t('admin.unlock.bad_token')
+                    : $this->t('admin.unlock.login_lead'),
+                'detail' => null,
+                'bookmarkUrl' => '',
+                'pack' => $pack,
+            ], $badAttempt ? 403 : 200);
+            return;
+        }
+
+        $bookmarkUrl = $baseUrl . '/admin/desbloquear?token=' . rawurlencode($expected);
+        $codigo = ChatUnlockStore::normalizeCode($this->requestCodigo());
+        $status = 'ready';
+        $message = $this->t('admin.unlock.ready_lead', ['queries' => (string) $queries]);
+        $detail = null;
+        $http = 200;
+
+        $isActivate = $this->isActivatePost() || (
+            ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && $codigo !== ''
+        );
+
+        if ($isActivate) {
+            if ($codigo === '') {
+                $status = 'error';
+                $message = $this->t('admin.unlock.missing_code');
+                $http = 422;
             } else {
-                $http = 200;
-                $status = 'ok';
-                $record = $result['record'] ?? [];
-                $queries = (int) ($record['pack_queries'] ?? $pack['queries']);
-                $person = (string) ($record['person_key'] ?? '');
-                $message = $this->t('unlock.success', [
-                    'code' => $codigo,
-                    'queries' => (string) $queries,
-                    'person' => $person !== '' ? $person : 'anon',
-                ]);
-                $detail = $record;
+                $result = ChatUnlockStore::markPaid($codigo);
+                if (!$result['ok'] && ($result['error'] ?? '') === 'not_found') {
+                    $status = 'error';
+                    $message = $this->t('admin.unlock.not_found', ['code' => $codigo]);
+                    $http = 404;
+                } elseif (($result['error'] ?? '') === 'already_paid') {
+                    $status = 'ok';
+                    $record = $result['record'] ?? [];
+                    $detail = $record;
+                    $message = $this->t('admin.unlock.already', [
+                        'code' => $codigo,
+                        'queries' => (string) ((int) ($record['pack_queries'] ?? $queries)),
+                        'person' => (string) ($record['person_key'] ?? 'anon'),
+                    ]);
+                } elseif (!$result['ok']) {
+                    $status = 'error';
+                    $message = $this->t('admin.unlock.failed');
+                    $http = 400;
+                } else {
+                    $status = 'ok';
+                    $record = $result['record'] ?? [];
+                    $detail = $record;
+                    $message = $this->t('admin.unlock.success', [
+                        'code' => $codigo,
+                        'queries' => (string) ((int) ($record['pack_queries'] ?? $queries)),
+                        'person' => (string) ($record['person_key'] ?? 'anon'),
+                    ]);
+                }
             }
         }
 
-        $this->view('unlock/result', [
-            'title' => $title,
-            'pageClass' => 'page-unlock',
-            'activeNav' => '',
-            'unlockStatus' => $status,
-            'unlockMessage' => $message,
-            'unlockDetail' => $detail,
-            'unlockShowForm' => $showForm,
-            'unlockToken' => $showForm ? $token : '',
-            'unlockBookmarkUrl' => ($status === 'ok' || $showForm) ? $bookmarkUrl : '',
-            'unlockFullExample' => ($status === 'ok' && $codigo !== '')
-                ? $this->fullUnlockUrl($appUrl, $token, $codigo)
-                : '',
+        $this->renderAdmin([
+            'authed' => true,
+            'status' => $status,
+            'message' => $message,
+            'detail' => $detail,
+            'bookmarkUrl' => $bookmarkUrl,
             'pack' => $pack,
         ], $http);
     }
 
-    private function requestToken(): string
+    /**
+     * @param array{
+     *   authed:bool,
+     *   status:string,
+     *   message:string,
+     *   detail:?array<string, mixed>,
+     *   bookmarkUrl:string,
+     *   pack:array<string, mixed>
+     * } $data
+     */
+    private function renderAdmin(array $data, int $http): void
     {
-        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-            return trim((string) ($_POST['token'] ?? ''));
+        $this->view('admin/desbloquear', [
+            'title' => $this->t('admin.unlock.title'),
+            'pageClass' => 'page-admin-unlock',
+            'activeNav' => '',
+            'adminAuthed' => $data['authed'],
+            'adminStatus' => $data['status'],
+            'adminMessage' => $data['message'],
+            'adminDetail' => $data['detail'],
+            'adminBookmarkUrl' => $data['bookmarkUrl'],
+            'pack' => $data['pack'],
+        ], $http);
+    }
+
+    private function incomingToken(): string
+    {
+        if ($this->isLoginPost()) {
+            return trim((string) ($_POST['token'] ?? $_POST['password'] ?? ''));
         }
         return trim((string) ($_GET['token'] ?? ''));
     }
@@ -117,31 +176,72 @@ final class UnlockController extends Controller
         return (string) ($_GET['codigo'] ?? $_GET['code'] ?? '');
     }
 
-    private function bookmarkUrl(string $appUrl, string $token): string
+    private function isLoginPost(): bool
     {
-        if ($token === '') {
-            return '';
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            return false;
         }
-        $base = $appUrl !== '' ? $appUrl : '';
-        return $base . '/desbloquear?token=' . rawurlencode($token);
+        $action = (string) ($_POST['action'] ?? '');
+        if ($action === 'login') {
+            return true;
+        }
+        // Password form without action, but with token/password and no codigo.
+        $hasSecret = trim((string) ($_POST['token'] ?? $_POST['password'] ?? '')) !== '';
+        $hasCode = trim((string) ($_POST['codigo'] ?? $_POST['code'] ?? '')) !== '';
+        return $hasSecret && !$hasCode && $action !== 'activate';
     }
 
-    private function fullUnlockUrl(string $appUrl, string $token, string $codigo): string
+    private function isActivatePost(): bool
     {
-        return $this->bookmarkUrl($appUrl, $token) . '&codigo=' . rawurlencode($codigo);
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            return false;
+        }
+        $action = (string) ($_POST['action'] ?? 'activate');
+        return $action === 'activate' || trim((string) ($_POST['codigo'] ?? $_POST['code'] ?? '')) !== '';
     }
 
-    /**
-     * Prefer the live request host (tunnel / Hostinger) over APP_URL when available.
-     */
+    private function isAuthed(string $expectedToken): bool
+    {
+        $cookie = isset($_COOKIE[self::COOKIE]) ? (string) $_COOKIE[self::COOKIE] : '';
+        if ($cookie === '') {
+            return false;
+        }
+        return hash_equals($this->authCookieValue($expectedToken), $cookie);
+    }
+
+    private function setAuthCookie(string $expectedToken): void
+    {
+        $value = $this->authCookieValue($expectedToken);
+        $_COOKIE[self::COOKIE] = $value;
+        if (!headers_sent()) {
+            setcookie(self::COOKIE, $value, [
+                'expires' => time() + self::COOKIE_TTL,
+                'path' => '/',
+                'secure' => $this->requestIsHttps(),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
+    }
+
+    private function authCookieValue(string $expectedToken): string
+    {
+        return hash_hmac('sha256', 'astro-pack-admin-v1', $expectedToken);
+    }
+
     private function publicBaseUrl(): string
     {
-        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || ((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+        $https = $this->requestIsHttps();
         $host = trim((string) ($_SERVER['HTTP_X_FORWARDED_HOST'] ?? $_SERVER['HTTP_HOST'] ?? ''));
         if ($host !== '' && !str_contains($host, "\n") && !str_contains($host, "\r")) {
             return ($https ? 'https' : 'http') . '://' . $host;
         }
         return rtrim((string) ($this->config['url'] ?? ''), '/');
+    }
+
+    private function requestIsHttps(): bool
+    {
+        return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || ((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
     }
 }
