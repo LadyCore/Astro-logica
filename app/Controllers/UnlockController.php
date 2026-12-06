@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Support\ChatQuota;
 use App\Support\ChatUnlockStore;
+use App\Support\I18n;
 
 /**
  * Admin unlock for Euge (bank-transfer chat packs).
@@ -14,6 +15,7 @@ use App\Support\ChatUnlockStore;
  * - Login with UNLOCK_TOKEN (URL ?token=… or password form) → session cookie
  * - Authenticated: paste client code → Activar → +PACK_QUERIES
  * - Shows permanent bookmark URL once logged in
+ * - Always Spanish (ops page for Euge), independent of site EN/ES toggle
  *
  * Legacy: /desbloquear redirects here (query string preserved).
  */
@@ -35,6 +37,9 @@ final class UnlockController extends Controller
 
     public function admin(): void
     {
+        // Ops UI is always Spanish — ignore astro_lang=en cookie / ?lang=en.
+        $this->i18n = new I18n('es');
+
         $expected = trim((string) ($this->config['chat_pack']['unlock_token'] ?? ''));
         $pack = ChatQuota::packPublicConfig($this->config);
         $baseUrl = $this->publicBaseUrl();
