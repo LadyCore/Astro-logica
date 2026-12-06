@@ -65,16 +65,26 @@ final class ChatController extends Controller
             return;
         }
 
+        // Default UI locale is Spanish; only force English when the page is EN.
         $locale = I18n::normalize((string) ($body['locale'] ?? $this->lang()));
         $conversationId = isset($body['conversation_id']) ? trim((string) $body['conversation_id']) : '';
         $conversationId = mb_substr($conversationId, 0, 120);
 
+        $tz = (string) ($this->config['timezone'] ?? 'America/Argentina/Buenos_Aires');
+        $referenceDate = (new \DateTimeImmutable('now', new \DateTimeZone($tz)))->format('Y-m-d');
+
+        // FreeAstroAPI hosted chat sometimes returns natal facts with time_known:null
+        // even when profile.time_known=true; prepend confirmed birth facts so the model
+        // cannot invent "hora desconocida", and pin the answer language.
+        $apiMessage = $this->wrapMessageWithBirthContext($message, $profile, $locale);
+
         $payload = [
-            'message' => $message,
+            'message' => $apiMessage,
             'memory' => 'thread',
             'profile' => $profile,
             'locale' => $locale === 'en' ? 'en' : 'es',
             'tone' => 'clear',
+            'reference_date' => $referenceDate,
             'debug' => false,
         ];
         if ($conversationId !== '') {
@@ -150,6 +160,9 @@ final class ChatController extends Controller
     }
 
     /**
+     * Build a FreeAstroAPI chat profile matching docs:
+     * name, year/month/day, hour/minute, time_known, city, lat/lng, tz_str, house_system, zodiac_type.
+     *
      * @param array<string, mixed> $raw
      * @return array<string, mixed>|null
      */
@@ -163,8 +176,23 @@ final class ChatController extends Controller
         }
 
         $city = trim((string) ($raw['city'] ?? ''));
-        $hasCoords = isset($raw['lat'], $raw['lng']);
+        $hasCoords = isset($raw['lat'], $raw['lng'])
+            && is_numeric($raw['lat'])
+            && is_numeric($raw['lng']);
         if ($city === '' && !$hasCoords) {
+            return null;
+        }
+
+        $hasHour = array_key_exists('hour', $raw) && $raw['hour'] !== '' && $raw['hour'] !== null;
+        $hasMinute = array_key_exists('minute', $raw) && $raw['minute'] !== '' && $raw['minute'] !== null;
+        $hour = $hasHour ? max(0, min(23, (int) $raw['hour'])) : 12;
+        $minute = $hasMinute ? max(0, min(59, (int) $raw['minute'])) : 0;
+
+        // Never drop a known birth time: if the form sent hour/minute and did not
+        // explicitly mark time unknown, force time_known=true for the API.
+        $timeKnown = $this->parseTimeKnown($raw['time_known'] ?? null, $hasHour || $hasMinute);
+        if ($timeKnown && !$hasHour && !$hasMinute) {
+            // Docs: hour/minute required when time_known=true.
             return null;
         }
 
@@ -175,9 +203,9 @@ final class ChatController extends Controller
             'year' => $year,
             'month' => $month,
             'day' => $day,
-            'hour' => max(0, min(23, (int) ($raw['hour'] ?? 12))),
-            'minute' => max(0, min(59, (int) ($raw['minute'] ?? 0))),
-            'time_known' => !isset($raw['time_known']) || (bool) $raw['time_known'],
+            'hour' => $hour,
+            'minute' => $minute,
+            'time_known' => $timeKnown,
             'house_system' => 'placidus',
             'zodiac_type' => 'tropical',
         ];
@@ -195,5 +223,90 @@ final class ChatController extends Controller
         }
 
         return $profile;
+    }
+
+    private function parseTimeKnown(mixed $raw, bool $hasTimeFields): bool
+    {
+        if ($raw === null) {
+            return $hasTimeFields;
+        }
+        if (is_bool($raw)) {
+            return $raw;
+        }
+        if (is_int($raw) || is_float($raw)) {
+            return (int) $raw !== 0;
+        }
+        if (is_string($raw)) {
+            $v = strtolower(trim($raw));
+            if (in_array($v, ['0', 'false', 'no', 'off', ''], true)) {
+                return false;
+            }
+            if (in_array($v, ['1', 'true', 'yes', 'on'], true)) {
+                return true;
+            }
+        }
+
+        return $hasTimeFields;
+    }
+
+    /**
+     * @param array<string, mixed> $profile
+     */
+    private function wrapMessageWithBirthContext(string $message, array $profile, string $locale): string
+    {
+        $name = (string) ($profile['name'] ?? 'Visitante');
+        $date = sprintf(
+            '%02d/%02d/%04d',
+            (int) $profile['day'],
+            (int) $profile['month'],
+            (int) $profile['year'],
+        );
+        $time = sprintf('%02d:%02d', (int) $profile['hour'], (int) $profile['minute']);
+        $city = (string) ($profile['city'] ?? '');
+        $coords = isset($profile['lat'], $profile['lng'])
+            ? sprintf('lat %s, lng %s', $profile['lat'], $profile['lng'])
+            : '';
+        $place = trim($city . ($coords !== '' ? ($city !== '' ? ' (' . $coords . ')' : $coords) : ''));
+        $tz = (string) ($profile['tz_str'] ?? '');
+        $timeKnown = !empty($profile['time_known']);
+
+        if ($locale === 'en') {
+            $timeLine = $timeKnown
+                ? "Birth time: {$time} (time known = yes — use this exact time; do not say time is unknown)"
+                : 'Birth time: unknown (time_known = false)';
+            $block = implode("\n", array_filter([
+                '[Confirmed chart context — do not ignore]',
+                "Name: {$name}",
+                "Birth date: {$date}",
+                $timeLine,
+                $place !== '' ? "Place: {$place}" : null,
+                $tz !== '' ? "Timezone: {$tz}" : null,
+                'Always answer in English.',
+                '',
+                'User question: ' . $message,
+            ], static fn ($line) => $line !== null));
+        } else {
+            $timeLine = $timeKnown
+                ? "Hora: {$time} (hora conocida = sí — usá esta hora exacta; no digas que la hora es desconocida)"
+                : 'Hora: desconocida (hora conocida = no)';
+            $block = implode("\n", array_filter([
+                '[Contexto de carta — datos confirmados de la consulta]',
+                "Nombre: {$name}",
+                "Fecha de nacimiento: {$date}",
+                $timeLine,
+                $place !== '' ? "Lugar: {$place}" : null,
+                $tz !== '' ? "Zona horaria: {$tz}" : null,
+                'Respondé SIEMPRE en español.',
+                '',
+                'Pregunta: ' . $message,
+            ], static fn ($line) => $line !== null));
+        }
+
+        // Keep under FreeAstroAPI 4000-char message limit.
+        if (mb_strlen($block) > 4000) {
+            return mb_substr($block, 0, 4000);
+        }
+
+        return $block;
     }
 }

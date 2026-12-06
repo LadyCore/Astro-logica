@@ -149,6 +149,17 @@
   // After calculate: show ONLY the closed FAB. Never auto-open the panel.
   setOpen(false);
   root.hidden = false;
+  if (openBtn) {
+    openBtn.classList.remove("is-enter");
+    // Force reflow so the entrance bounce runs every time the FAB appears.
+    void openBtn.offsetWidth;
+    openBtn.classList.add("is-enter");
+    openBtn.addEventListener(
+      "animationend",
+      () => openBtn.classList.remove("is-enter"),
+      { once: true }
+    );
+  }
   appendMessage("assistant", i18n.welcome || "");
   syncQuotaUi();
 

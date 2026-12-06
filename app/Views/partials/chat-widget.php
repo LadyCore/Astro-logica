@@ -17,6 +17,9 @@ if (empty($chartSvg) || !is_array($form ?? null)) {
 }
 
 $profile = BirthForm::toBirthPayload($form);
+// Full FreeAstroAPI chat profile (docs): date + time + place/coords/tz.
+// When "hora conocida" is set, never omit hour/minute and force time_known true.
+$timeKnown = !array_key_exists('time_known', $profile) || (bool) $profile['time_known'];
 $chatProfile = [
     'name' => (string) ($profile['name'] ?? ''),
     'year' => (int) ($profile['year'] ?? 0),
@@ -24,7 +27,7 @@ $chatProfile = [
     'day' => (int) ($profile['day'] ?? 0),
     'hour' => (int) ($profile['hour'] ?? 12),
     'minute' => (int) ($profile['minute'] ?? 0),
-    'time_known' => (bool) ($profile['time_known'] ?? true),
+    'time_known' => $timeKnown,
     'city' => (string) ($profile['city'] ?? ''),
     'lat' => (float) ($profile['lat'] ?? 0),
     'lng' => (float) ($profile['lng'] ?? 0),
@@ -32,6 +35,9 @@ $chatProfile = [
     'house_system' => 'placidus',
     'zodiac_type' => 'tropical',
 ];
+if ($timeKnown) {
+    $chatProfile['time_known'] = true;
+}
 $quota = ChatQuota::status();
 $i18nPayload = [
     'open' => $t('chat.open'),
