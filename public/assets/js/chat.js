@@ -184,9 +184,14 @@
     return rows;
   }
 
+  function setPackVisible(visible) {
+    root.classList.toggle("has-pack", !!visible);
+    if (packEl && !visible) packEl.hidden = true;
+  }
+
   function renderPackPanel(pack, code) {
     if (!packEl || !pack || !pack.enabled) {
-      if (packEl) packEl.hidden = true;
+      setPackVisible(false);
       return;
     }
     const queries = pack.queries || 3;
@@ -229,6 +234,7 @@
       packCopyBtn.textContent = i18n.pack_copy || "Copy";
     }
     packEl.hidden = false;
+    setPackVisible(true);
   }
 
   async function ensurePackCode(seedCode) {
@@ -243,7 +249,7 @@
       return redeemCode;
     }
     if (!packCfg || !packCfg.enabled || !boot.pack_endpoint) {
-      if (packEl) packEl.hidden = true;
+      setPackVisible(false);
       return null;
     }
     if (packLoading || packRequested) {
@@ -306,11 +312,11 @@
       showStatus(i18n.limit || "", "error");
       if (packCfg && packCfg.enabled) {
         ensurePackCode(redeemCode);
-      } else if (packEl) {
-        packEl.hidden = true;
+      } else {
+        setPackVisible(false);
       }
-    } else if (packEl) {
-      packEl.hidden = true;
+    } else {
+      setPackVisible(false);
     }
   }
 
