@@ -867,6 +867,349 @@ final class AstroService
     }
 
     /**
+     * Weekly horoscope by sun sign.
+     *
+     * FreeAstroAPI has no /horoscope/weekly/sign endpoint (verified 2026-12-08).
+     * Entry-tier workaround: aggregate GET /api/v2/horoscope/daily/sign for Mon–Sun
+     * of the requested week, with a Hostinger-friendly JSON cache under storage/cache/.
+     *
+     * @return array<string, mixed>
+     */
+    public function getWeeklySignHoroscope(string $sign, ?string $weekStart = null, string $lang = 'en'): array
+    {
+        if (!$this->hasApiKey()) {
+            return ['error' => true, 'message' => 'Falta FREE_ASTRO_API_KEY'];
+        }
+
+        $sign = strtolower(trim($sign));
+        $period = $this->resolveWeekPeriod($weekStart);
+        $cacheKey = 'weekly-sign-' . preg_replace('/[^a-z]/', '', $sign) . '-' . $period['start'];
+        $cached = $this->readJsonCache($cacheKey, $this->weeklySignCacheSeconds());
+        if (is_array($cached) && empty($cached['error'])) {
+            $cached['_cache'] = 'hit';
+            return $cached;
+        }
+
+        $days = [];
+        $scoreSums = [
+            'overall' => 0.0,
+            'love' => 0.0,
+            'career' => 0.0,
+            'money' => 0.0,
+            'health' => 0.0,
+        ];
+        $scoreCounts = [
+            'overall' => 0,
+            'love' => 0,
+            'career' => 0,
+            'money' => 0,
+            'health' => 0,
+        ];
+        $overviewBits = [];
+        $keywords = [];
+        $luckyPool = ['numbers' => [], 'colors' => [], 'times' => []];
+        $theme = '';
+        $firstError = null;
+
+        foreach ($period['dates'] as $i => $date) {
+            if ($i > 0) {
+                // Soft pause so Entry-tier rate limits stay happy on cold cache.
+                usleep(220_000);
+            }
+            $raw = $this->getDailySignHoroscope($sign, $date, $lang);
+            if (!empty($raw['error'])) {
+                $firstError ??= $raw;
+                continue;
+            }
+            $dayData = is_array($raw['data'] ?? null) ? $raw['data'] : $raw;
+            if (!is_array($dayData)) {
+                continue;
+            }
+
+            $content = is_array($dayData['content'] ?? null) ? $dayData['content'] : [];
+            $scores = is_array($dayData['scores'] ?? null) ? $dayData['scores'] : [];
+            $lucky = is_array($dayData['lucky'] ?? null) ? $dayData['lucky'] : [];
+            $text = (string) (
+                $content['text']
+                ?? $content['overview']
+                ?? $content['general']
+                ?? $content['summary']
+                ?? ''
+            );
+            if ($text !== '') {
+                $overviewBits[] = $text;
+            }
+            if ($theme === '' && is_string($content['theme'] ?? null) && trim((string) $content['theme']) !== '') {
+                $theme = trim((string) $content['theme']);
+            }
+            if (is_array($content['keywords'] ?? null)) {
+                foreach ($content['keywords'] as $kw) {
+                    if (is_string($kw) && $kw !== '') {
+                        $keywords[$kw] = true;
+                    }
+                }
+            }
+            foreach (['overall', 'love', 'career', 'money', 'health'] as $key) {
+                if (isset($scores[$key]) && is_numeric($scores[$key])) {
+                    $scoreSums[$key] += (float) $scores[$key];
+                    $scoreCounts[$key]++;
+                }
+            }
+            if (isset($lucky['number']) && $lucky['number'] !== '' && $lucky['number'] !== null) {
+                $luckyPool['numbers'][] = is_array($lucky['number'])
+                    ? implode(', ', array_map('strval', $lucky['number']))
+                    : (string) $lucky['number'];
+            }
+            $color = $this->luckyColorLabel($lucky['color'] ?? null);
+            if ($color !== '') {
+                $luckyPool['colors'][] = $color;
+            }
+            $time = $this->luckyTimeLabel($lucky);
+            if ($time !== '') {
+                $luckyPool['times'][] = $time;
+            }
+
+            $weekday = (new \DateTimeImmutable($date, new \DateTimeZone($this->appTimezone())))
+                ->format('l');
+            $dayInsights = [];
+            if (is_array($content['supporting_insights'] ?? null)) {
+                foreach ($content['supporting_insights'] as $insight) {
+                    if (is_string($insight) && trim($insight) !== '') {
+                        $dayInsights[] = trim($insight);
+                    }
+                }
+            }
+
+            $days[] = [
+                'date' => $date,
+                'weekday' => strtolower($weekday),
+                'scores' => $scores,
+                'content' => [
+                    'text' => $text,
+                    'theme' => (string) ($content['theme'] ?? ''),
+                    'love' => (string) ($content['love'] ?? ''),
+                    'career' => (string) ($content['career'] ?? ''),
+                    'money' => (string) ($content['money'] ?? ''),
+                    'health' => (string) ($content['health'] ?? ''),
+                    'supporting_insights' => $dayInsights,
+                ],
+                'lucky' => $lucky,
+            ];
+        }
+
+        if ($days === []) {
+            return is_array($firstError)
+                ? $firstError
+                : ['error' => true, 'message' => 'No pudimos armar el horóscopo semanal.'];
+        }
+
+        $avgScores = [];
+        foreach ($scoreSums as $key => $sum) {
+            $n = max(1, $scoreCounts[$key]);
+            $avgScores[$key] = (int) round($sum / $n);
+        }
+
+        $summary = $overviewBits !== []
+            ? $overviewBits[(int) floor(count($overviewBits) / 2)]
+            : '';
+
+        // Prefer distinct supporting insights across the week (not the same overview thrice).
+        $insightPool = [];
+        foreach ($days as $day) {
+            $dayContent = is_array($day['content'] ?? null) ? $day['content'] : [];
+            foreach (['love', 'career', 'money', 'health'] as $area) {
+                $bit = trim((string) ($dayContent[$area] ?? ''));
+                if ($bit !== '') {
+                    $insightPool[$bit] = true;
+                }
+            }
+            foreach (($dayContent['supporting_insights'] ?? []) as $insight) {
+                if (is_string($insight) && trim($insight) !== '') {
+                    $insightPool[trim($insight)] = true;
+                }
+            }
+        }
+        $insights = array_slice(array_keys($insightPool), 0, 3);
+        if ($insights === [] && $overviewBits !== []) {
+            // Last resort: spaced samples across the week.
+            $pick = [];
+            $n = count($overviewBits);
+            foreach ([0, (int) floor(($n - 1) / 2), max(0, $n - 1)] as $idx) {
+                if (isset($overviewBits[$idx])) {
+                    $pick[$overviewBits[$idx]] = true;
+                }
+            }
+            $insights = array_keys($pick);
+        }
+
+        // Day cards: prefer a short insight line over the full daily overview.
+        foreach ($days as $i => $day) {
+            $dayContent = is_array($day['content'] ?? null) ? $day['content'] : [];
+            $short = '';
+            foreach (['love', 'career', 'money', 'health'] as $area) {
+                $bit = trim((string) ($dayContent[$area] ?? ''));
+                if ($bit !== '') {
+                    $short = $bit;
+                    break;
+                }
+            }
+            if ($short === '' && !empty($dayContent['supporting_insights'][0]) && is_string($dayContent['supporting_insights'][0])) {
+                $short = trim((string) $dayContent['supporting_insights'][0]);
+            }
+            if ($short !== '') {
+                $days[$i]['content']['text'] = $short;
+            }
+        }
+
+        $payload = [
+            'meta' => [
+                'source' => 'weekly_sign_aggregate',
+                'provider_endpoint' => '/api/v2/horoscope/daily/sign',
+                'note' => 'FreeAstroAPI has no weekly/sign endpoint; week assembled from daily/sign.',
+                'week_start' => $period['start'],
+                'week_end' => $period['end'],
+            ],
+            'data' => [
+                'sign' => $sign,
+                'period' => [
+                    'start' => $period['start'],
+                    'end' => $period['end'],
+                    'days' => count($days),
+                ],
+                'scores' => $avgScores,
+                'content' => [
+                    'text' => $summary,
+                    'weekly_summary' => $summary,
+                    'theme' => $theme,
+                    'keywords' => array_keys($keywords),
+                    'supporting_insights' => $insights,
+                ],
+                'lucky' => [
+                    'number' => $luckyPool['numbers'][0] ?? null,
+                    'color' => $luckyPool['colors'][0] ?? null,
+                    'time' => $luckyPool['times'][0] ?? null,
+                ],
+                'days' => $days,
+            ],
+        ];
+
+        $this->writeJsonCache($cacheKey, $payload);
+        $payload['_cache'] = 'miss';
+        return $payload;
+    }
+
+    /**
+     * Personalized weekly horoscope — FreeAstroAPI POST /api/v3/horoscope/weekly/personal
+     *
+     * @param array<string, mixed> $birth BirthForm-compatible payload
+     * @return array<string, mixed>
+     */
+    public function getWeeklyPersonalHoroscope(array $birth, ?string $weekStart = null, bool $includeBlocks = true): array
+    {
+        if (!$this->hasApiKey()) {
+            return ['error' => true, 'message' => 'Falta FREE_ASTRO_API_KEY'];
+        }
+
+        $path = (string) ($this->config['astro_api']['weekly_personal_path']
+            ?? '/api/v3/horoscope/weekly/personal');
+        $payload = [
+            'birth' => $this->normalizePersonalBirth($birth),
+            'include_interpretation_blocks' => $includeBlocks,
+            'start_week_on' => 'monday',
+            'tz_str' => (string) ($birth['tz_str'] ?? $this->appTimezone()),
+        ];
+        if (is_string($weekStart) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $weekStart)) {
+            $payload['week_start'] = $weekStart;
+        } else {
+            $payload['date'] = (new \DateTimeImmutable('now', new \DateTimeZone($this->appTimezone())))
+                ->format('Y-m-d');
+        }
+
+        $timeout = max(45, (int) ($this->config['astro_api']['timeout'] ?? 20));
+        $result = $this->curlPost($path, $payload, 'application/json', $timeout);
+        if ($result['http_code'] !== 200 || $result['body'] === '') {
+            $detail = '';
+            if ($result['body'] !== '') {
+                $decoded = json_decode($result['body'], true);
+                if (is_array($decoded)) {
+                    $detail = is_string($decoded['detail'] ?? null)
+                        ? (string) $decoded['detail']
+                        : (is_string($decoded['message'] ?? null) ? (string) $decoded['message'] : '');
+                }
+            }
+            if ($result['http_code'] === 429) {
+                return [
+                    'error' => true,
+                    'message' => 'El cielo en vivo está ocupado. Esperá un momento y reintentá.',
+                    'http_code' => $result['http_code'],
+                ];
+            }
+            $base = $result['error'] !== '' ? $result['error'] : 'Error al consultar el horóscopo personalizado';
+            if ($detail !== '') {
+                $base .= ': ' . $detail;
+            }
+            return [
+                'error' => true,
+                'message' => $base,
+                'http_code' => $result['http_code'],
+            ];
+        }
+
+        $data = json_decode($result['body'], true);
+        return is_array($data)
+            ? $data
+            : ['error' => true, 'message' => 'Respuesta inválida'];
+    }
+
+    /**
+     * Personalized daily horoscope — FreeAstroAPI POST /api/v3/horoscope/daily/personal
+     * Kept as an alternate Entry-tier personal path.
+     *
+     * @param array<string, mixed> $birth
+     * @return array<string, mixed>
+     */
+    public function getDailyPersonalHoroscope(array $birth, ?string $date = null, bool $includeBlocks = true): array
+    {
+        if (!$this->hasApiKey()) {
+            return ['error' => true, 'message' => 'Falta FREE_ASTRO_API_KEY'];
+        }
+
+        $path = (string) ($this->config['astro_api']['daily_personal_path']
+            ?? '/api/v3/horoscope/daily/personal');
+        $payload = [
+            'birth' => $this->normalizePersonalBirth($birth),
+            'include_interpretation_blocks' => $includeBlocks,
+            'tz_str' => (string) ($birth['tz_str'] ?? $this->appTimezone()),
+        ];
+        if (is_string($date) && $date !== '') {
+            $payload['date'] = $date;
+        }
+
+        $timeout = max(45, (int) ($this->config['astro_api']['timeout'] ?? 20));
+        $result = $this->curlPost($path, $payload, 'application/json', $timeout);
+        if ($result['http_code'] !== 200 || $result['body'] === '') {
+            if ($result['http_code'] === 429) {
+                return [
+                    'error' => true,
+                    'message' => 'El cielo en vivo está ocupado. Esperá un momento y reintentá.',
+                    'http_code' => $result['http_code'],
+                ];
+            }
+            $base = $result['error'] !== '' ? $result['error'] : 'Error al consultar el horóscopo personalizado';
+            return [
+                'error' => true,
+                'message' => $base,
+                'http_code' => $result['http_code'],
+            ];
+        }
+
+        $data = json_decode($result['body'], true);
+        return is_array($data)
+            ? $data
+            : ['error' => true, 'message' => 'Respuesta inválida'];
+    }
+
+    /**
      * Hosted Western AI Chat — FreeAstroAPI /api/v2/western/chat
      *
      * @param array<string, mixed> $payload
@@ -1224,6 +1567,162 @@ final class AstroService
     private function chartCacheDir(): string
     {
         return dirname(__DIR__, 2) . '/storage/cache';
+    }
+
+    private function appTimezone(): string
+    {
+        return (string) ($this->config['timezone'] ?? 'America/Argentina/Buenos_Aires');
+    }
+
+    private function weeklySignCacheSeconds(): int
+    {
+        return (int) ($this->config['astro_api']['weekly_sign_cache_seconds'] ?? 21600);
+    }
+
+    /**
+     * @return array{start:string,end:string,dates:list<string>}
+     */
+    private function resolveWeekPeriod(?string $weekStart): array
+    {
+        $tz = new \DateTimeZone($this->appTimezone());
+        if (is_string($weekStart) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $weekStart)) {
+            $monday = new \DateTimeImmutable($weekStart, $tz);
+        } else {
+            $now = new \DateTimeImmutable('now', $tz);
+            $monday = $now->modify('monday this week');
+        }
+        // PHP "monday this week" can jump forward on Sunday depending on locale; normalize.
+        if ((int) $monday->format('N') !== 1) {
+            $monday = $monday->modify('last monday');
+        }
+
+        $dates = [];
+        for ($i = 0; $i < 7; $i++) {
+            $dates[] = $monday->modify('+' . $i . ' day')->format('Y-m-d');
+        }
+
+        return [
+            'start' => $dates[0],
+            'end' => $dates[6],
+            'dates' => $dates,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $birth
+     * @return array<string, mixed>
+     */
+    private function normalizePersonalBirth(array $birth): array
+    {
+        $out = [
+            'year' => (int) ($birth['year'] ?? 1990),
+            'month' => max(1, min(12, (int) ($birth['month'] ?? 1))),
+            'day' => max(1, min(31, (int) ($birth['day'] ?? 1))),
+            'hour' => max(0, min(23, (int) ($birth['hour'] ?? 12))),
+            'minute' => max(0, min(59, (int) ($birth['minute'] ?? 0))),
+            'time_known' => array_key_exists('time_known', $birth)
+                ? (bool) $birth['time_known']
+                : true,
+            'tz_str' => (string) ($birth['tz_str'] ?? $this->appTimezone()),
+        ];
+        $city = trim((string) ($birth['city'] ?? ''));
+        $lat = isset($birth['lat']) ? (float) $birth['lat'] : null;
+        $lng = isset($birth['lng']) ? (float) $birth['lng'] : null;
+        if ($city !== '') {
+            $out['city'] = $city;
+        }
+        if ($lat !== null && $lng !== null) {
+            $out['lat'] = $lat;
+            $out['lng'] = $lng;
+        }
+        if ($city === '' && ($lat === null || $lng === null)) {
+            $out['city'] = (string) ($this->config['astro_api']['sky_city'] ?? 'Buenos Aires');
+            $out['lat'] = (float) ($this->config['astro_api']['sky_lat'] ?? -34.6037);
+            $out['lng'] = (float) ($this->config['astro_api']['sky_lng'] ?? -58.3816);
+        }
+
+        return $out;
+    }
+
+    private function luckyColorLabel(mixed $color): string
+    {
+        if (is_string($color)) {
+            return trim($color);
+        }
+        if (is_array($color)) {
+            if (isset($color['label']) && is_string($color['label'])) {
+                return trim((string) $color['label']);
+            }
+            if (isset($color['key']) && is_string($color['key'])) {
+                return trim((string) $color['key']);
+            }
+            return trim(implode(', ', array_map('strval', $color)));
+        }
+
+        return '';
+    }
+
+    /**
+     * @param array<string, mixed> $lucky
+     */
+    private function luckyTimeLabel(array $lucky): string
+    {
+        if (isset($lucky['time']) && is_string($lucky['time']) && trim($lucky['time']) !== '') {
+            return trim((string) $lucky['time']);
+        }
+        $window = $lucky['time_window'] ?? null;
+        if (is_array($window)) {
+            if (isset($window['display']) && is_string($window['display'])) {
+                return trim((string) $window['display']);
+            }
+            $start = (string) ($window['start'] ?? '');
+            $end = (string) ($window['end'] ?? '');
+            if ($start !== '' && $end !== '') {
+                return $start . ' - ' . $end;
+            }
+        }
+
+        return '';
+    }
+
+    /** @return array<string, mixed>|null */
+    private function readJsonCache(string $basename, int $ttlSeconds): ?array
+    {
+        $safe = preg_replace('/[^a-zA-Z0-9_-]/', '', $basename) ?: 'cache';
+        $path = $this->chartCacheDir() . '/' . $safe . '.json';
+        if (!is_readable($path)) {
+            return null;
+        }
+        if ($ttlSeconds > 0) {
+            $age = time() - (int) @filemtime($path);
+            if ($age > $ttlSeconds) {
+                return null;
+            }
+        }
+        $raw = file_get_contents($path);
+        if (!is_string($raw) || $raw === '') {
+            return null;
+        }
+        $data = json_decode($raw, true);
+
+        return is_array($data) ? $data : null;
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function writeJsonCache(string $basename, array $payload): void
+    {
+        $dir = $this->chartCacheDir();
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $safe = preg_replace('/[^a-zA-Z0-9_-]/', '', $basename) ?: 'cache';
+        $copy = $payload;
+        unset($copy['_cache']);
+        @file_put_contents(
+            $dir . '/' . $safe . '.json',
+            json_encode($copy, JSON_UNESCAPED_UNICODE),
+            LOCK_EX
+        );
     }
 
     private function chineseCalendarCacheSeconds(): int

@@ -104,7 +104,23 @@ $langSwitchUrl = static function (string $code) use ($lang): string {
         </div>
       </div>
 
-      <a href="/tu-horoscopo" class="nav-link<?= $activeNav === 'horoscopo' ? ' is-active' : '' ?>"><?= htmlspecialchars($t('nav.horoscopo'), ENT_QUOTES, 'UTF-8') ?></a>
+      <div class="nav-dropdown<?= $activeNav === 'horoscopo' ? ' is-active' : '' ?>">
+        <button
+          type="button"
+          class="nav-link nav-dropdown-toggle<?= $activeNav === 'horoscopo' ? ' is-active' : '' ?>"
+          aria-expanded="false"
+          aria-haspopup="true"
+          aria-controls="horoscopo-menu"
+          id="horoscopo-toggle"
+        >
+          <?= htmlspecialchars($t('nav.horoscopo'), ENT_QUOTES, 'UTF-8') ?>
+          <span class="nav-caret" aria-hidden="true"></span>
+        </button>
+        <div class="nav-dropdown-menu" id="horoscopo-menu" role="menu" hidden>
+          <a href="/horoscopo-semanal" class="nav-dropdown-item<?= ($activeCard ?? '') === 'horoscope-weekly' ? ' is-active' : '' ?>" role="menuitem"><?= htmlspecialchars($t('nav.horoscopo_semanal'), ENT_QUOTES, 'UTF-8') ?></a>
+          <a href="/horoscopo-personalizado" class="nav-dropdown-item<?= ($activeCard ?? '') === 'horoscope-personal' ? ' is-active' : '' ?>" role="menuitem"><?= htmlspecialchars($t('nav.horoscopo_personal'), ENT_QUOTES, 'UTF-8') ?></a>
+        </div>
+      </div>
       <a href="/sobre" class="nav-link<?= $activeNav === 'sobre' ? ' is-active' : '' ?>"><?= htmlspecialchars($t('nav.sobre'), ENT_QUOTES, 'UTF-8') ?></a>
     </nav>
 

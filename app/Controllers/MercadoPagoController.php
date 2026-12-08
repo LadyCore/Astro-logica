@@ -6,11 +6,13 @@ namespace App\Controllers;
 
 use App\Support\ChatPaymentStore;
 use App\Support\ChatQuota;
+use App\Support\HoroscopePaymentStore;
+use App\Support\HoroscopeQuota;
 use App\Support\MercadoPagoClient;
 
 /**
  * Mercado Pago Checkout Pro: webhook + return page.
- * Credits packs into the name-scoped paid store (idempotent by payment_id).
+ * Credits chat packs or personalized-horoscope unlocks (idempotent by payment_id).
  */
 final class MercadoPagoController extends Controller
 {
@@ -75,7 +77,6 @@ final class MercadoPagoController extends Controller
             return;
         }
 
-        // merchant_order: try to extract payment ids later if needed; prefer type=payment.
         if ($type === 'merchant_order') {
             http_response_code(200);
             echo json_encode(['ok' => true, 'ignored' => 'merchant_order'], JSON_UNESCAPED_UNICODE);
@@ -88,6 +89,7 @@ final class MercadoPagoController extends Controller
             'ok' => (bool) ($result['ok'] ?? false),
             'credited' => (bool) ($result['credited'] ?? false),
             'status' => (string) ($result['status'] ?? ''),
+            'product' => (string) ($result['product'] ?? ''),
             'error' => $result['error'] ?? null,
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
@@ -108,8 +110,11 @@ final class MercadoPagoController extends Controller
             $paymentId = '';
         }
 
+        $productHint = strtolower(trim((string) ($_GET['product'] ?? '')));
         $pack = ChatQuota::packPublicConfig($this->config);
+        $horoscopePack = HoroscopeQuota::packPublicConfig($this->config);
         $creditNote = null;
+        $creditedProduct = $productHint;
         $uiStatus = match ($statusParam) {
             'approved', 'success' => 'success',
             'pending', 'in_process' => 'pending',
@@ -122,6 +127,9 @@ final class MercadoPagoController extends Controller
             $client = MercadoPagoClient::fromConfig($this->config);
             if ($client !== null) {
                 $result = $this->creditApprovedPayment($client, $paymentId);
+                if (!empty($result['product'])) {
+                    $creditedProduct = (string) $result['product'];
+                }
                 if (!empty($result['credited']) || (($result['error'] ?? '') === 'already_credited')) {
                     $uiStatus = 'success';
                     $creditNote = 'credited';
@@ -129,23 +137,45 @@ final class MercadoPagoController extends Controller
                     $uiStatus = 'pending';
                 } elseif (($result['status'] ?? '') !== '' && !in_array((string) $result['status'], ['approved', 'accredited'], true)) {
                     if ($uiStatus === 'success' && empty($result['ok'])) {
-                        // Keep success messaging if MP says approved but credit failed oddly — show pending.
                         $uiStatus = 'pending';
                     }
                 }
             }
         }
 
-        $titleKey = match ($uiStatus) {
-            'success' => 'pago.result.success_title',
-            'failure' => 'pago.result.failure_title',
-            default => 'pago.result.pending_title',
-        };
-        $leadKey = match ($uiStatus) {
-            'success' => 'pago.result.success_lead',
-            'failure' => 'pago.result.failure_lead',
-            default => 'pago.result.pending_lead',
-        };
+        $isHoroscope = $creditedProduct === HoroscopeQuota::PRODUCT
+            || $productHint === HoroscopeQuota::PRODUCT
+            || $productHint === 'personalized_horoscope';
+
+        if ($isHoroscope) {
+            $titleKey = match ($uiStatus) {
+                'success' => 'pago.result.horoscope.success_title',
+                'failure' => 'pago.result.horoscope.failure_title',
+                default => 'pago.result.horoscope.pending_title',
+            };
+            $leadKey = match ($uiStatus) {
+                'success' => 'pago.result.horoscope.success_lead',
+                'failure' => 'pago.result.horoscope.failure_lead',
+                default => 'pago.result.horoscope.pending_lead',
+            };
+            $eyebrow = $this->t('pago.result.horoscope.eyebrow');
+            $hint = $this->t('pago.result.horoscope.hint');
+            $displayPack = $horoscopePack;
+        } else {
+            $titleKey = match ($uiStatus) {
+                'success' => 'pago.result.success_title',
+                'failure' => 'pago.result.failure_title',
+                default => 'pago.result.pending_title',
+            };
+            $leadKey = match ($uiStatus) {
+                'success' => 'pago.result.success_lead',
+                'failure' => 'pago.result.failure_lead',
+                default => 'pago.result.pending_lead',
+            };
+            $eyebrow = $this->t('pago.result.eyebrow');
+            $hint = $this->t('pago.result.hint');
+            $displayPack = $pack;
+        }
 
         $this->view('pago/resultado', [
             'title' => $this->t($titleKey),
@@ -154,17 +184,19 @@ final class MercadoPagoController extends Controller
             'pagoStatus' => $uiStatus,
             'pagoTitle' => $this->t($titleKey),
             'pagoLead' => $this->t($leadKey, [
-                'email' => (string) ($pack['contact_email'] ?? 'astro.logica.uge@gmail.com'),
+                'email' => (string) ($displayPack['contact_email'] ?? 'astro.logica.uge@gmail.com'),
                 'queries' => (string) ((int) ($pack['queries'] ?? 3)),
             ]),
-            'pagoHint' => $this->t('pago.result.hint'),
-            'pack' => $pack,
+            'pagoHint' => $hint,
+            'pagoEyebrow' => $eyebrow,
+            'pack' => $displayPack,
             'creditNote' => $creditNote,
+            'pagoProduct' => $isHoroscope ? HoroscopeQuota::PRODUCT : 'chat_pack',
         ]);
     }
 
     /**
-     * @return array{ok:bool, credited:bool, status:string, error:?string, person_key:?string}
+     * @return array{ok:bool, credited:bool, status:string, error:?string, person_key:?string, product:?string, device_key:?string}
      */
     private function creditApprovedPayment(MercadoPagoClient $client, string $paymentId): array
     {
@@ -176,14 +208,14 @@ final class MercadoPagoController extends Controller
                 'status' => '',
                 'error' => $fetched['error'] ?? 'fetch_failed',
                 'person_key' => null,
+                'product' => null,
+                'device_key' => null,
             ];
         }
 
         $payment = $fetched['data'];
         $mpStatus = strtolower(trim((string) ($payment['status'] ?? '')));
-        $personKey = $this->personKeyFromPayment($payment);
-        $pack = ChatQuota::packPublicConfig($this->config);
-        $queries = (int) ($pack['queries'] ?? 3);
+        $product = $this->productFromPayment($payment);
 
         if (!in_array($mpStatus, ['approved', 'accredited'], true)) {
             return [
@@ -191,17 +223,9 @@ final class MercadoPagoController extends Controller
                 'credited' => false,
                 'status' => $mpStatus !== '' ? $mpStatus : 'unknown',
                 'error' => null,
-                'person_key' => $personKey,
-            ];
-        }
-
-        if ($personKey === null || $personKey === '' || $personKey === 'anon') {
-            return [
-                'ok' => false,
-                'credited' => false,
-                'status' => $mpStatus,
-                'error' => 'missing_person_key',
-                'person_key' => $personKey,
+                'person_key' => $this->personKeyFromPayment($payment),
+                'product' => $product,
+                'device_key' => $this->deviceKeyFromPayment($payment),
             ];
         }
 
@@ -212,6 +236,54 @@ final class MercadoPagoController extends Controller
             'external_reference' => (string) ($payment['external_reference'] ?? ''),
             'visitor_id' => $this->visitorIdFromPayment($payment),
         ];
+
+        if ($product === HoroscopeQuota::PRODUCT) {
+            $deviceKey = $this->deviceKeyFromPayment($payment);
+            if ($deviceKey === null || $deviceKey === '' || $deviceKey === 'anon') {
+                return [
+                    'ok' => false,
+                    'credited' => false,
+                    'status' => $mpStatus,
+                    'error' => 'missing_device_key',
+                    'person_key' => null,
+                    'product' => $product,
+                    'device_key' => $deviceKey,
+                ];
+            }
+
+            $credit = HoroscopePaymentStore::creditPayment(
+                (string) ($payment['id'] ?? $paymentId),
+                $deviceKey,
+                1,
+                $meta,
+            );
+
+            return [
+                'ok' => (bool) $credit['ok'],
+                'credited' => (bool) $credit['credited'],
+                'status' => $mpStatus,
+                'error' => $credit['error'],
+                'person_key' => null,
+                'product' => $product,
+                'device_key' => $deviceKey,
+            ];
+        }
+
+        $personKey = $this->personKeyFromPayment($payment);
+        $pack = ChatQuota::packPublicConfig($this->config);
+        $queries = (int) ($pack['queries'] ?? 3);
+
+        if ($personKey === null || $personKey === '' || $personKey === 'anon') {
+            return [
+                'ok' => false,
+                'credited' => false,
+                'status' => $mpStatus,
+                'error' => 'missing_person_key',
+                'person_key' => $personKey,
+                'product' => 'chat_pack',
+                'device_key' => null,
+            ];
+        }
 
         $credit = ChatPaymentStore::creditPayment(
             (string) ($payment['id'] ?? $paymentId),
@@ -226,7 +298,28 @@ final class MercadoPagoController extends Controller
             'status' => $mpStatus,
             'error' => $credit['error'],
             'person_key' => $personKey,
+            'product' => 'chat_pack',
+            'device_key' => null,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $payment
+     */
+    private function productFromPayment(array $payment): string
+    {
+        $meta = is_array($payment['metadata'] ?? null) ? $payment['metadata'] : [];
+        $fromMeta = strtolower(trim((string) ($meta['product'] ?? '')));
+        if ($fromMeta === HoroscopeQuota::PRODUCT || $fromMeta === 'personalized_horoscope') {
+            return HoroscopeQuota::PRODUCT;
+        }
+
+        $ref = trim((string) ($payment['external_reference'] ?? ''));
+        if (str_starts_with(strtolower($ref), 'horoscope|')) {
+            return HoroscopeQuota::PRODUCT;
+        }
+
+        return 'chat_pack';
     }
 
     /**
@@ -254,6 +347,29 @@ final class MercadoPagoController extends Controller
         }
 
         return ChatQuota::normalizePersonKey($ref);
+    }
+
+    /**
+     * @param array<string, mixed> $payment
+     */
+    private function deviceKeyFromPayment(array $payment): ?string
+    {
+        $meta = is_array($payment['metadata'] ?? null) ? $payment['metadata'] : [];
+        $fromMeta = trim((string) ($meta['device_key'] ?? ''));
+        if ($fromMeta !== '') {
+            return HoroscopeQuota::normalizeDeviceKey($fromMeta);
+        }
+
+        $ref = trim((string) ($payment['external_reference'] ?? ''));
+        if ($ref === '') {
+            return null;
+        }
+        $parts = explode('|', $ref);
+        if (count($parts) >= 2 && strtolower($parts[0]) === 'horoscope') {
+            return HoroscopeQuota::normalizeDeviceKey($parts[1]);
+        }
+
+        return null;
     }
 
     /**

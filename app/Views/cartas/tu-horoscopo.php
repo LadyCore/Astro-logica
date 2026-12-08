@@ -2,6 +2,8 @@
 /** @var array<string, mixed> $form */
 /** @var bool $submitted */
 /** @var array<string, mixed>|null $horoscope */
+/** @var array<string, mixed>|null $period */
+/** @var list<array<string, mixed>> $days */
 /** @var \App\Models\DailySky|null $sky */
 /** @var string|null $error */
 /** @var bool $apiReady */
@@ -15,8 +17,11 @@ $selected = strtolower((string) ($form['sign'] ?? 'scorpio'));
 $content = is_array($horoscope['content'] ?? null) ? $horoscope['content'] : [];
 $scores = is_array($horoscope['scores'] ?? null) ? $horoscope['scores'] : [];
 $lucky = is_array($horoscope['lucky'] ?? null) ? $horoscope['lucky'] : [];
+$days = is_array($days ?? null) ? $days : [];
+$period = is_array($period ?? null) ? $period : (is_array($horoscope['period'] ?? null) ? $horoscope['period'] : null);
 $overview = (string) (
-    $content['text']
+    $content['weekly_summary']
+    ?? $content['text']
     ?? $content['overview']
     ?? $content['general']
     ?? $content['summary']
@@ -26,12 +31,13 @@ $theme = (string) ($content['theme'] ?? ($horoscope['sky']['moon_theme'] ?? ''))
 $moonPhase = (string) ($content['moon_phase'] ?? ($horoscope['sky']['moon_phase'] ?? ''));
 $keywords = is_array($content['keywords'] ?? null) ? $content['keywords'] : [];
 $insights = is_array($content['supporting_insights'] ?? null) ? $content['supporting_insights'] : [];
-$love = (string) ($content['love'] ?? '');
-$career = (string) ($content['career'] ?? '');
-$money = (string) ($content['money'] ?? '');
-$health = (string) ($content['health'] ?? '');
 $h = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $lang = $lang ?? 'es';
+
+$periodLabel = '';
+if (is_array($period) && !empty($period['start']) && !empty($period['end'])) {
+    $periodLabel = (string) $period['start'] . ' → ' . (string) $period['end'];
+}
 ?>
 <section class="feature-page">
   <header class="feature-hero">
@@ -47,7 +53,7 @@ $lang = $lang ?? 'es';
     <p class="feature-banner is-error"><?= $h($error) ?></p>
   <?php endif; ?>
 
-  <form class="astro-form horoscope-form" method="post" action="/tu-horoscopo">
+  <form class="astro-form horoscope-form" method="post" action="/horoscopo-semanal">
     <h2><?= $h($t('horoscope.pick_sign')) ?></h2>
     <div class="sign-picker" role="listbox" aria-label="<?= $h($t('horoscope.pick_sign')) ?>">
       <?php foreach ($signIds as $id): ?>
@@ -64,7 +70,7 @@ $lang = $lang ?? 'es';
   <?php if (is_array($horoscope)): ?>
     <div class="horoscope-result">
       <div class="horoscope-head">
-        <p class="hoy-date"><?= $h(strtoupper((string) ($horoscope['date'] ?? 'HOY'))) ?></p>
+        <p class="hoy-date"><?= $h($periodLabel !== '' ? strtoupper($periodLabel) : $t('horoscope.week_label')) ?></p>
         <h2><?= $h(PlanetMeanings::signName($selected, $lang)) ?> <?= PlanetMeanings::SIGN_GLYPH[$selected] ?? '' ?></h2>
         <?php if ($theme !== ''): ?>
           <p class="hoy-sub"><?= $h($t('horoscope.theme', ['theme' => $theme])) ?></p>
@@ -113,21 +119,36 @@ $lang = $lang ?? 'es';
         </div>
       <?php endif; ?>
 
-      <div class="horoscope-columns">
-        <?php foreach ([
-            $t('horoscope.score.love') => $love,
-            $t('horoscope.score.career') => $career,
-            $t('horoscope.score.money') => $money,
-            $t('horoscope.score.health') => $health,
-        ] as $title => $text):
-          if ($text === '') continue;
-          ?>
-          <article class="horoscope-block">
-            <h3><?= $h($title) ?></h3>
-            <p><?= nl2br($h($text)) ?></p>
-          </article>
-        <?php endforeach; ?>
-      </div>
+      <?php if ($days !== []): ?>
+        <div class="weekly-days">
+          <h3 class="weekly-days-title"><?= $h($t('horoscope.days_title')) ?></h3>
+          <div class="weekly-days-grid">
+            <?php foreach ($days as $day):
+              if (!is_array($day)) continue;
+              $dayContent = is_array($day['content'] ?? null) ? $day['content'] : [];
+              $dayText = (string) ($dayContent['text'] ?? '');
+              $dayScores = is_array($day['scores'] ?? null) ? $day['scores'] : [];
+              $weekday = (string) ($day['weekday_label'] ?? $day['weekday'] ?? '');
+              $date = (string) ($day['date'] ?? '');
+              ?>
+              <article class="weekly-day-card">
+                <header class="weekly-day-head">
+                  <p class="weekly-day-name"><?= $h($weekday !== '' ? $weekday : $date) ?></p>
+                  <?php if ($date !== '' && $weekday !== ''): ?>
+                    <p class="weekly-day-date"><?= $h($date) ?></p>
+                  <?php endif; ?>
+                </header>
+                <?php if (isset($dayScores['overall'])): ?>
+                  <p class="weekly-day-score"><?= $h($t('horoscope.score.overall')) ?> · <?= (int) $dayScores['overall'] ?></p>
+                <?php endif; ?>
+                <?php if ($dayText !== ''): ?>
+                  <p class="weekly-day-text"><?= nl2br($h($dayText)) ?></p>
+                <?php endif; ?>
+              </article>
+            <?php endforeach; ?>
+          </div>
+        </div>
+      <?php endif; ?>
 
       <?php if ($lucky !== []): ?>
         <p class="lucky-line">

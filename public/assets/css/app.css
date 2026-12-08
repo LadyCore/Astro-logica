@@ -598,6 +598,83 @@ body.page-hoy .site-header {
   font-size: 0.9rem;
 }
 
+.horoscope-quota-line {
+  margin-top: 0.55rem;
+  color: var(--gold-soft, var(--gold));
+  font-size: 0.92rem;
+}
+
+.form-hint {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.weekly-days {
+  margin-top: 1.5rem;
+}
+
+.weekly-days-title {
+  margin: 0 0 0.85rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  color: var(--cream);
+}
+
+.weekly-days-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.weekly-day-card {
+  padding: 0.9rem 1rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, var(--border));
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--gold) 10%, transparent), transparent 55%),
+    color-mix(in srgb, var(--ink) 90%, transparent);
+}
+
+.weekly-day-head {
+  margin-bottom: 0.45rem;
+}
+
+.weekly-day-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--gold);
+}
+
+.weekly-day-date {
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.weekly-day-score {
+  margin: 0 0 0.4rem;
+  font-size: 0.82rem;
+  color: var(--cream);
+}
+
+.weekly-day-text {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+@media (max-width: 720px) {
+  .weekly-days-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .chart-interp {
   margin-top: 2.25rem;
   padding-top: 0.5rem;
