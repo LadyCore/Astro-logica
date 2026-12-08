@@ -29,18 +29,31 @@ final class TextTranslator
         }
 
         $translated = $this->requestMyMemory($text, $from, $to);
+        if ($translated === null || $translated === '' || $this->isNoopEcho($text, $translated, $from, $to)) {
+            // MyMemory free tier often 429s; keep Spanish UI alive with a second public engine.
+            $translated = $this->requestGoogleGtx($text, $from, $to);
+        }
         if ($translated === null || $translated === '') {
             return $text;
         }
 
-        // Don't cache no-op EN→ES echoes (MyMemory sometimes returns the English source).
-        $isNoop = $from !== $to
-            && mb_strlen($text) > 24
-            && mb_strtolower(trim($translated)) === mb_strtolower(trim($text));
-        if (!$isNoop) {
+        // Don't cache no-op EN→ES echoes (providers sometimes return the English source).
+        if (!$this->isNoopEcho($text, $translated, $from, $to)) {
             $this->writeCache($from, $to, $text, $translated);
         }
         return $translated;
+    }
+
+    private function isNoopEcho(string $source, string $translated, string $from, string $to): bool
+    {
+        if ($from === $to) {
+            return false;
+        }
+        if (mb_strlen($source) <= 24) {
+            return false;
+        }
+
+        return mb_strtolower(trim($translated)) === mb_strtolower(trim($source));
     }
 
     /**
@@ -115,6 +128,73 @@ final class TextTranslator
         }
 
         return trim(html_entity_decode($translated, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    /**
+     * Unofficial public Google translate endpoint used as MyMemory fallback.
+     * Best-effort only; failures return null so the caller keeps the EN source.
+     */
+    private function requestGoogleGtx(string $text, string $from, string $to): ?string
+    {
+        if (mb_strlen($text) > 450) {
+            $chunks = $this->chunkSentences($text, 420);
+            $parts = [];
+            foreach ($chunks as $chunk) {
+                $part = $this->requestGoogleGtx($chunk, $from, $to);
+                if ($part === null) {
+                    return null;
+                }
+                $parts[] = $part;
+                usleep(60_000);
+            }
+            return trim(implode(' ', $parts));
+        }
+
+        $url = 'https://translate.googleapis.com/translate_a/single?' . http_build_query([
+            'client' => 'gtx',
+            'sl' => $from,
+            'tl' => $to,
+            'dt' => 't',
+            'q' => $text,
+        ], '', '&', PHP_QUERY_RFC3986);
+
+        $ch = curl_init($url);
+        if ($ch === false) {
+            return null;
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 12,
+            CURLOPT_HTTPHEADER => [
+                'Accept: application/json',
+                'User-Agent: Astro-logica/1.0 (+horoscope-i18n)',
+            ],
+        ]);
+        $body = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($code !== 200 || !is_string($body) || $body === '') {
+            return null;
+        }
+
+        $json = json_decode($body, true);
+        if (!is_array($json) || !isset($json[0]) || !is_array($json[0])) {
+            return null;
+        }
+
+        $parts = [];
+        foreach ($json[0] as $row) {
+            if (is_array($row) && isset($row[0]) && is_string($row[0]) && $row[0] !== '') {
+                $parts[] = $row[0];
+            }
+        }
+        $translated = trim(implode('', $parts));
+        if ($translated === '' || $this->isNoopEcho($text, $translated, $from, $to)) {
+            return null;
+        }
+
+        return $translated;
     }
 
     /**

@@ -34,17 +34,29 @@
     localStorage.setItem("astro-lang", serverLang);
   } catch (_) {}
 
-  // Cartas dropdown
-  const drop = document.querySelector(".nav-dropdown");
-  const dropBtn = document.getElementById("cartas-toggle");
-  const dropMenu = document.getElementById("cartas-menu");
-  if (drop && dropBtn && dropMenu) {
+  // Nav dropdowns (Cartas, Tu Horóscopo, …)
+  const dropdowns = Array.from(document.querySelectorAll(".nav-dropdown"));
+  const closeAllDrops = (except) => {
+    dropdowns.forEach((drop) => {
+      if (except && drop === except) return;
+      const btn = drop.querySelector(".nav-dropdown-toggle");
+      const menu = drop.querySelector(".nav-dropdown-menu");
+      drop.classList.remove("is-open");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+      if (menu) menu.hidden = true;
+    });
+  };
+  dropdowns.forEach((drop) => {
+    const dropBtn = drop.querySelector(".nav-dropdown-toggle");
+    const dropMenu = drop.querySelector(".nav-dropdown-menu");
+    if (!dropBtn || !dropMenu) return;
     const closeDrop = () => {
       drop.classList.remove("is-open");
       dropBtn.setAttribute("aria-expanded", "false");
       dropMenu.hidden = true;
     };
     const openDrop = () => {
+      closeAllDrops(drop);
       drop.classList.add("is-open");
       dropBtn.setAttribute("aria-expanded", "true");
       dropMenu.hidden = false;
@@ -55,13 +67,14 @@
       if (drop.classList.contains("is-open")) closeDrop();
       else openDrop();
     });
-    document.addEventListener("click", (e) => {
-      if (!drop.contains(e.target)) closeDrop();
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeDrop();
-    });
-  }
+  });
+  document.addEventListener("click", (e) => {
+    const hit = dropdowns.some((drop) => drop.contains(e.target));
+    if (!hit) closeAllDrops();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeAllDrops();
+  });
 
   const canvas = document.getElementById("starfield");
   let ctx;

@@ -51,7 +51,7 @@ final class LiveSkyAligner
         $signNameEn = PlanetMeanings::signName($signId, 'en');
         $phaseLabelEn = $this->phaseLabel($phase, 'en');
 
-        foreach (['text', 'overview', 'general', 'summary', 'love', 'career', 'money', 'health'] as $key) {
+        foreach (['text', 'overview', 'general', 'summary', 'weekly_summary', 'love', 'career', 'money', 'health'] as $key) {
             if (isset($content[$key]) && is_string($content[$key]) && $content[$key] !== '') {
                 $content[$key] = $this->rewriteSkyMentions(
                     $content[$key],

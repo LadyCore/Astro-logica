@@ -38,6 +38,13 @@ $routes = [
 
     'GET /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
     'POST /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
+    'GET /horoscopo-semanal' => [\App\Controllers\HoroscopeController::class, 'index'],
+    'POST /horoscopo-semanal' => [\App\Controllers\HoroscopeController::class, 'index'],
+
+    'GET /horoscopo-personalizado' => [\App\Controllers\PersonalizedHoroscopeController::class, 'index'],
+    'POST /horoscopo-personalizado' => [\App\Controllers\PersonalizedHoroscopeController::class, 'index'],
+    'POST /api/horoscope/pack' => [\App\Controllers\PersonalizedHoroscopeController::class, 'pack'],
+    'POST /api/horoscope/quota' => [\App\Controllers\PersonalizedHoroscopeController::class, 'quota'],
 
     'GET /horoscopo-chino' => [\App\Controllers\ChineseHoroscopeController::class, 'index'],
     'POST /horoscopo-chino' => [\App\Controllers\ChineseHoroscopeController::class, 'index'],

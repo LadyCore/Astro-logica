@@ -41,6 +41,10 @@ return [
         'solar_return_path' => '/api/v1/western/solar/calculate',
         'synastry_path' => '/api/v2/western/synastry',
         'daily_sign_path' => '/api/v2/horoscope/daily/sign',
+        // FreeAstroAPI has no weekly/sign; weekly-by-sign aggregates daily/sign (cached).
+        'weekly_personal_path' => '/api/v3/horoscope/weekly/personal',
+        'daily_personal_path' => '/api/v3/horoscope/daily/personal',
+        'weekly_sign_cache_seconds' => (int) $env('ASTRO_WEEKLY_SIGN_CACHE_SECONDS', 21600),
         'chinese_calendar_path' => '/api/v1/chinese/calendar',
         'western_chat_path' => '/api/v2/western/chat',
         'chat_timeout' => (int) $env('ASTRO_CHAT_TIMEOUT', 60),

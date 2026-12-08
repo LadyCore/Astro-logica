@@ -9,6 +9,9 @@ use App\Support\BirthForm;
 use App\Support\HoroscopeLocalizer;
 use App\Support\LiveSkyAligner;
 
+/**
+ * Weekly horoscope by sun sign (replaces the former daily-by-sign surface).
+ */
 final class HoroscopeController extends Controller
 {
     public function index(): void
@@ -24,22 +27,21 @@ final class HoroscopeController extends Controller
         $horoscope = null;
         $error = null;
         $sky = null;
+        $period = null;
+        $days = [];
         $astro = new AstroService($this->config);
 
         if ($submitted) {
             if (!$astro->hasApiKey()) {
                 $error = $this->t('api.missing');
             } else {
-                // Live sky first — same source / timezone as Cielo del día.
                 $sky = $astro->getDailySky();
-
-                // Soft pause so we don't race the ephemeris call on free-tier 1 rps.
                 if ($sky->source === 'api') {
                     usleep(1_100_000);
                 }
 
-                // Provider daily-sign languages: en/fr/it/hi (no Spanish). Fetch EN, then localize.
-                $raw = $astro->getDailySignHoroscope((string) $form['sign'], 'today', 'en');
+                // Provider languages: en/fr/it/hi/ar (no Spanish). Fetch EN, then localize.
+                $raw = $astro->getWeeklySignHoroscope((string) $form['sign'], null, 'en');
                 if (!empty($raw['error'])) {
                     $error = is_string($raw['message'] ?? null)
                         ? (string) $raw['message']
@@ -48,8 +50,12 @@ final class HoroscopeController extends Controller
                     $data = $raw['data'] ?? $raw;
                     if (is_array($data)) {
                         $localized = (new HoroscopeLocalizer())->localize($data, $this->lang());
-                        // Override canned Moon-in-sign / phase claims with live sky.
-                        $horoscope = (new LiveSkyAligner())->align($localized, $sky, $this->lang());
+                        if ($sky !== null) {
+                            $localized = (new LiveSkyAligner())->align($localized, $sky, $this->lang());
+                        }
+                        $horoscope = $localized;
+                        $period = is_array($localized['period'] ?? null) ? $localized['period'] : null;
+                        $days = is_array($localized['days'] ?? null) ? $localized['days'] : [];
                     }
                 }
             }
@@ -57,12 +63,14 @@ final class HoroscopeController extends Controller
 
         $this->view('cartas/tu-horoscopo', [
             'title' => $this->t('horoscope.title'),
-            'pageClass' => 'page-cartas page-horoscopo',
+            'pageClass' => 'page-cartas page-horoscopo page-horoscopo-semanal',
             'activeNav' => 'horoscopo',
-            'activeCard' => 'horoscopo',
+            'activeCard' => 'horoscope-weekly',
             'form' => $form,
             'submitted' => $submitted,
             'horoscope' => $horoscope,
+            'period' => $period,
+            'days' => $days,
             'sky' => $sky,
             'error' => $error,
             'apiReady' => $astro->hasApiKey(),
