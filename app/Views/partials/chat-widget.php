@@ -5,10 +5,12 @@
  * Limit / pay / rate prompts use a dismissible page modal (not inside the transcript).
  *
  * @var array<string, mixed>|null $form
+ * @var array{a: array<string, mixed>, b: array<string, mixed>}|null $couple
  * @var string|null $chartSvg
  * @var string|null $mode
  * @var list<\App\Models\PlanetPosition> $primaryBodies
  * @var list<\App\Models\PlanetPosition> $secondaryBodies
+ * @var array|null $summary
  * @var callable(string, array=): string $t
  * @var string $lang
  */
@@ -16,14 +18,29 @@
 use App\Support\BirthForm;
 use App\Support\ChatQuota;
 
-if (empty($chartSvg) || !is_array($form ?? null)) {
+$mode = (string) ($mode ?? 'carta-astral');
+$isCoupleMode = in_array($mode, ['sinastria', 'carta-compuesta'], true);
+$couple = is_array($couple ?? null) ? $couple : null;
+
+if (empty($chartSvg)) {
+    return;
+}
+if ($isCoupleMode) {
+    if ($couple === null || !is_array($couple['a'] ?? null) || !is_array($couple['b'] ?? null)) {
+        return;
+    }
+    // Quota + FreeAstroAPI profile: person A birth data, display name "A + B".
+    $form = BirthForm::toBirthPayload($couple['a']);
+    $form['name'] = BirthForm::coupleDisplayName($couple);
+} elseif (!is_array($form ?? null)) {
     return;
 }
 
-$mode = (string) ($mode ?? 'carta-astral');
 $chartType = match ($mode) {
     'revolucion-solar' => 'solar',
     'transitos' => 'transit',
+    'sinastria' => 'synastry',
+    'carta-compuesta' => 'composite',
     default => 'natal',
 };
 
@@ -88,6 +105,8 @@ $chatChart = [
     'label' => match ($chartType) {
         'solar' => $t('chat.chart.solar'),
         'transit' => $t('chat.chart.transit'),
+        'synastry' => $t('chat.chart.synastry'),
+        'composite' => $t('chat.chart.composite'),
         default => $t('chat.chart.natal'),
     },
     'placements' => $placements,
@@ -107,10 +126,54 @@ if ($chartType === 'transit') {
     $chatChart['current_lng'] = (float) ($form['current_lng'] ?? 0);
 }
 
+if ($isCoupleMode && $couple !== null) {
+    $chatChart['person_a'] = [
+        'name' => (string) ($couple['a']['name'] ?? ''),
+        'year' => (int) ($couple['a']['year'] ?? 0),
+        'month' => (int) ($couple['a']['month'] ?? 0),
+        'day' => (int) ($couple['a']['day'] ?? 0),
+        'city' => (string) ($couple['a']['city'] ?? ''),
+    ];
+    $chatChart['person_b'] = [
+        'name' => (string) ($couple['b']['name'] ?? ''),
+        'year' => (int) ($couple['b']['year'] ?? 0),
+        'month' => (int) ($couple['b']['month'] ?? 0),
+        'day' => (int) ($couple['b']['day'] ?? 0),
+        'city' => (string) ($couple['b']['city'] ?? ''),
+    ];
+}
+
+if ($chartType === 'synastry') {
+    $summary = is_array($summary ?? null) ? $summary : ['scores' => [], 'archetype' => null, 'aspects' => []];
+    $chatChart['scores'] = is_array($summary['scores'] ?? null) ? $summary['scores'] : [];
+    $chatChart['archetype'] = is_array($summary['archetype'] ?? null) ? $summary['archetype'] : null;
+    $aspectRows = [];
+    foreach (($summary['aspects'] ?? []) as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $aspectRows[] = [
+            'a_point' => (string) ($row['a_point'] ?? ''),
+            'b_point' => (string) ($row['b_point'] ?? ''),
+            'aspect' => (string) ($row['aspect'] ?? ''),
+            'orb' => (string) ($row['orb'] ?? ''),
+            'polarity' => (string) ($row['polarity'] ?? ''),
+            'title' => (string) ($row['title'] ?? ''),
+            'note' => (string) ($row['note'] ?? ''),
+        ];
+        if (count($aspectRows) >= 12) {
+            break;
+        }
+    }
+    $chatChart['aspects'] = $aspectRows;
+}
+
 $quota = ChatQuota::status(null, (string) ($chatProfile['name'] ?? ''));
 $welcomeKey = match ($chartType) {
     'solar' => 'chat.welcome.solar',
     'transit' => 'chat.welcome.transit',
+    'synastry' => 'chat.welcome.synastry',
+    'composite' => 'chat.welcome.composite',
     default => 'chat.welcome.natal',
 };
 $pack = ChatQuota::packPublicConfig($config ?? []);

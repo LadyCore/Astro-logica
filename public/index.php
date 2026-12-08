@@ -30,9 +30,11 @@ $routes = [
 
     'GET /sinastria' => [\App\Controllers\SynastryController::class, 'index'],
     'POST /sinastria' => [\App\Controllers\SynastryController::class, 'index'],
+    'POST /sinastria/pdf' => [\App\Controllers\SynastryController::class, 'pdf'],
 
     'GET /carta-compuesta' => [\App\Controllers\CompositeController::class, 'index'],
     'POST /carta-compuesta' => [\App\Controllers\CompositeController::class, 'index'],
+    'POST /carta-compuesta/pdf' => [\App\Controllers\CompositeController::class, 'pdf'],
 
     'GET /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
     'POST /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],

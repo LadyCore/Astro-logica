@@ -171,4 +171,17 @@ final class BirthForm
             'return_lng' => (float) ($form['return_lng'] ?? $form['lng']),
         ];
     }
+
+    /**
+     * Quota / display name for a couple chart ("A + B").
+     *
+     * @param array{a: array<string, mixed>, b: array<string, mixed>} $couple
+     */
+    public static function coupleDisplayName(array $couple): string
+    {
+        $a = trim((string) ($couple['a']['name'] ?? '')) ?: 'A';
+        $b = trim((string) ($couple['b']['name'] ?? '')) ?: 'B';
+
+        return $a . ' + ' . $b;
+    }
 }

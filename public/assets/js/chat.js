@@ -67,9 +67,13 @@
 
   const fingerprint = ensureFingerprint();
   const chartType = String((boot.chart && boot.chart.type) || "natal").toLowerCase();
-  // Solar/transit: FreeAstroAPI has no solar-return chat tool; each turn is stateless with
-  // full calculated placements so natal thread memory cannot overwrite the on-screen chart.
-  const statelessChart = chartType === "solar" || chartType === "transit";
+  // Solar/transit/synastry/composite: inject chart context every turn so natal thread
+  // memory cannot overwrite the on-screen relationship / return / transit chart.
+  const statelessChart =
+    chartType === "solar" ||
+    chartType === "transit" ||
+    chartType === "synastry" ||
+    chartType === "composite";
 
   function remaining() {
     return Math.max(0, limit - used);

@@ -240,9 +240,10 @@ final class ChatController extends Controller
         $referenceDate = $this->referenceDateForChart($chart, $tz);
         $chartType = (string) ($chart['type'] ?? 'natal');
         // Hosted Western chat tools are natal/horoscope/transit/synastry — no solar-return
-        // tool. Thread memory + natal tools made later turns ignore our injected solar
-        // placements. Solar/transit: stateless request memory + placements every turn.
-        $statelessChart = in_array($chartType, ['solar', 'transit'], true);
+        // or composite tool. Thread memory + natal tools made later turns ignore our
+        // injected chart context. Solar/transit/synastry/composite: stateless + context
+        // every turn (relationship charts must not fall back to natal-only memory).
+        $statelessChart = in_array($chartType, ['solar', 'transit', 'synastry', 'composite'], true);
 
         // FreeAstroAPI hosted chat defaults to natal tools from profile. For solar/transit
         // pages we inject the calculated placements + chart-type so answers match the UI.
@@ -315,7 +316,7 @@ final class ChatController extends Controller
 
         $this->json(200, [
             'reply' => $reply,
-            // Solar/transit stay stateless so the client does not reuse a natal-poisoned thread.
+            // Stateless charts stay without conversation_id so natal tools cannot poison later turns.
             'conversation_id' => $statelessChart
                 ? null
                 : (is_string($result['conversation_id'] ?? null)
@@ -484,7 +485,7 @@ final class ChatController extends Controller
     private function normalizeChart(array $raw): array
     {
         $type = strtolower(trim((string) ($raw['type'] ?? 'natal')));
-        if (!in_array($type, ['natal', 'solar', 'transit'], true)) {
+        if (!in_array($type, ['natal', 'solar', 'transit', 'synastry', 'composite'], true)) {
             $type = 'natal';
         }
 
@@ -547,7 +548,72 @@ final class ChatController extends Controller
             }
         }
 
+        if (in_array($type, ['synastry', 'composite'], true)) {
+            $chart['person_a'] = $this->normalizeCouplePerson(is_array($raw['person_a'] ?? null) ? $raw['person_a'] : []);
+            $chart['person_b'] = $this->normalizeCouplePerson(is_array($raw['person_b'] ?? null) ? $raw['person_b'] : []);
+        }
+
+        if ($type === 'synastry') {
+            $scores = [];
+            foreach ((is_array($raw['scores'] ?? null) ? $raw['scores'] : []) as $key => $value) {
+                if (!is_string($key) || !is_numeric($value)) {
+                    continue;
+                }
+                $scores[$key] = (float) $value;
+                if (count($scores) >= 10) {
+                    break;
+                }
+            }
+            $chart['scores'] = $scores;
+            $arch = is_array($raw['archetype'] ?? null) ? $raw['archetype'] : null;
+            $chart['archetype'] = $arch !== null ? [
+                'id' => trim((string) ($arch['id'] ?? '')),
+                'label' => trim((string) ($arch['label'] ?? '')),
+                'one_liner' => trim((string) ($arch['one_liner'] ?? '')),
+            ] : null;
+            $aspects = [];
+            foreach (($raw['aspects'] ?? []) as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $title = trim((string) ($row['title'] ?? ''));
+                $aPoint = trim((string) ($row['a_point'] ?? ''));
+                $bPoint = trim((string) ($row['b_point'] ?? ''));
+                if ($title === '' && ($aPoint === '' || $bPoint === '')) {
+                    continue;
+                }
+                $aspects[] = [
+                    'a_point' => $aPoint,
+                    'b_point' => $bPoint,
+                    'aspect' => trim((string) ($row['aspect'] ?? '')),
+                    'orb' => trim((string) ($row['orb'] ?? '')),
+                    'polarity' => trim((string) ($row['polarity'] ?? '')),
+                    'title' => $title,
+                    'note' => mb_substr(trim((string) ($row['note'] ?? '')), 0, 280),
+                ];
+                if (count($aspects) >= 12) {
+                    break;
+                }
+            }
+            $chart['aspects'] = $aspects;
+        }
+
         return $chart;
+    }
+
+    /**
+     * @param array<string, mixed> $raw
+     * @return array{name: string, year: int, month: int, day: int, city: string}
+     */
+    private function normalizeCouplePerson(array $raw): array
+    {
+        return [
+            'name' => trim((string) ($raw['name'] ?? '')),
+            'year' => (int) ($raw['year'] ?? 0),
+            'month' => (int) ($raw['month'] ?? 0),
+            'day' => (int) ($raw['day'] ?? 0),
+            'city' => trim((string) ($raw['city'] ?? '')),
+        ];
     }
 
     /**
@@ -578,7 +644,7 @@ final class ChatController extends Controller
     }
 
     /**
-     * Client-managed history for memory=request (solar/transit). Max 12 turns.
+     * Client-managed history for memory=request (solar/transit/synastry/composite). Max 12 turns.
      *
      * @param list<mixed> $raw
      * @return list<array{role: string, content: string}>
@@ -759,6 +825,88 @@ final class ChatController extends Controller
             return $lines;
         }
 
+        if ($type === 'synastry') {
+            $a = is_array($chart['person_a'] ?? null) ? $chart['person_a'] : [];
+            $b = is_array($chart['person_b'] ?? null) ? $chart['person_b'] : [];
+            $aName = trim((string) ($a['name'] ?? 'Persona A')) ?: 'Persona A';
+            $bName = trim((string) ($b['name'] ?? 'Persona B')) ?: 'Persona B';
+            $lines = [
+                'Tipo de carta en pantalla: SINASTRÍA (diálogo entre dos cartas natales).',
+                'REGLAS OBLIGATORIAS: interpretá SOLO la dinámica entre ambas personas con los aspectos y scores de abajo. Nunca reduzcas esto a una sola carta natal.',
+                'Si una herramienta interna muestra solo un natal o posiciones distintas, IGNORALA — la sinastría listada manda.',
+                'Nombrá el tipo como «sinastría» o «dinámica del vínculo».',
+                "Persona A: {$aName}",
+                "Persona B: {$bName}",
+            ];
+            $arch = is_array($chart['archetype'] ?? null) ? $chart['archetype'] : null;
+            if ($arch !== null) {
+                $label = trim((string) ($arch['label'] ?? ''));
+                $one = trim((string) ($arch['one_liner'] ?? ''));
+                if ($label !== '' || $one !== '') {
+                    $lines[] = 'Arquetipo del vínculo: ' . trim($label . ($one !== '' ? ' — ' . $one : ''));
+                }
+            }
+            $scores = is_array($chart['scores'] ?? null) ? $chart['scores'] : [];
+            if ($scores !== []) {
+                $bits = [];
+                foreach ($scores as $key => $value) {
+                    $bits[] = $key . '=' . (string) (int) round((float) $value);
+                }
+                $lines[] = 'Pulsos: ' . implode(', ', $bits);
+            }
+            $aspectLines = [];
+            foreach (($chart['aspects'] ?? []) as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $title = trim((string) ($row['title'] ?? ''));
+                $orb = trim((string) ($row['orb'] ?? ''));
+                $note = trim((string) ($row['note'] ?? ''));
+                if ($title === '') {
+                    $title = trim(
+                        (string) ($row['a_point'] ?? '') . ' '
+                        . (string) ($row['aspect'] ?? '') . ' '
+                        . (string) ($row['b_point'] ?? '')
+                    );
+                }
+                if ($title === '') {
+                    continue;
+                }
+                $aspectLines[] = '- ' . $title
+                    . ($orb !== '' ? " (orbe {$orb})" : '')
+                    . ($note !== '' ? ': ' . $note : '');
+            }
+            if ($aspectLines !== []) {
+                $lines[] = 'Aspectos clave entre ustedes (fuente única):';
+                $lines = array_merge($lines, $aspectLines);
+            } else {
+                $lines[] = 'ADVERTENCIA: no llegaron aspectos; pedí recalcular la sinastría antes de inventar la dinámica.';
+            }
+            return $lines;
+        }
+
+        if ($type === 'composite') {
+            $a = is_array($chart['person_a'] ?? null) ? $chart['person_a'] : [];
+            $b = is_array($chart['person_b'] ?? null) ? $chart['person_b'] : [];
+            $aName = trim((string) ($a['name'] ?? 'Persona A')) ?: 'Persona A';
+            $bName = trim((string) ($b['name'] ?? 'Persona B')) ?: 'Persona B';
+            $lines = [
+                'Tipo de carta en pantalla: CARTA COMPUESTA (puntos medios del vínculo).',
+                'REGLAS OBLIGATORIAS: interpretá SOLO la carta del lazo con las posiciones de puntos medios listadas abajo. No la trates como natal individual de una sola persona.',
+                'Si una herramienta interna muestra un natal distinto, IGNORALA — la lista de puntos medios manda (incluye Ascendente si está).',
+                'Nombrá el tipo como «carta compuesta» o «ADN del vínculo».',
+                "Persona A: {$aName}",
+                "Persona B: {$bName}",
+            ];
+            if ($placementLines !== []) {
+                $lines[] = 'Posiciones de puntos medios (fuente única):';
+                $lines = array_merge($lines, $placementLines);
+            } else {
+                $lines[] = 'ADVERTENCIA: no llegaron puntos medios; pedí recalcular la carta compuesta antes de inventar signos.';
+            }
+            return $lines;
+        }
+
         $lines = [
             'Tipo de carta: CARTA NATAL.',
             'Interpretá con las posiciones natales listadas abajo.',
@@ -819,6 +967,88 @@ final class ChatController extends Controller
                 $lines = array_merge($lines, $placementLines);
             } else {
                 $lines[] = 'WARNING: no positions arrived; ask to recalculate transits before inventing signs.';
+            }
+            return $lines;
+        }
+
+        if ($type === 'synastry') {
+            $a = is_array($chart['person_a'] ?? null) ? $chart['person_a'] : [];
+            $b = is_array($chart['person_b'] ?? null) ? $chart['person_b'] : [];
+            $aName = trim((string) ($a['name'] ?? 'Person A')) ?: 'Person A';
+            $bName = trim((string) ($b['name'] ?? 'Person B')) ?: 'Person B';
+            $lines = [
+                'On-screen chart type: SYNASTRY (dialogue between two natal charts).',
+                'HARD RULES: interpret ONLY the bond dynamic with the aspects and scores below. Never reduce this to a single natal chart.',
+                'If an internal tool shows only one natal or different placements, IGNORE it — the synastry list wins.',
+                'Call the chart “synastry” or “relationship dynamic”.',
+                "Person A: {$aName}",
+                "Person B: {$bName}",
+            ];
+            $arch = is_array($chart['archetype'] ?? null) ? $chart['archetype'] : null;
+            if ($arch !== null) {
+                $label = trim((string) ($arch['label'] ?? ''));
+                $one = trim((string) ($arch['one_liner'] ?? ''));
+                if ($label !== '' || $one !== '') {
+                    $lines[] = 'Bond archetype: ' . trim($label . ($one !== '' ? ' — ' . $one : ''));
+                }
+            }
+            $scores = is_array($chart['scores'] ?? null) ? $chart['scores'] : [];
+            if ($scores !== []) {
+                $bits = [];
+                foreach ($scores as $key => $value) {
+                    $bits[] = $key . '=' . (string) (int) round((float) $value);
+                }
+                $lines[] = 'Scores: ' . implode(', ', $bits);
+            }
+            $aspectLines = [];
+            foreach (($chart['aspects'] ?? []) as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $title = trim((string) ($row['title'] ?? ''));
+                $orb = trim((string) ($row['orb'] ?? ''));
+                $note = trim((string) ($row['note'] ?? ''));
+                if ($title === '') {
+                    $title = trim(
+                        (string) ($row['a_point'] ?? '') . ' '
+                        . (string) ($row['aspect'] ?? '') . ' '
+                        . (string) ($row['b_point'] ?? '')
+                    );
+                }
+                if ($title === '') {
+                    continue;
+                }
+                $aspectLines[] = '- ' . $title
+                    . ($orb !== '' ? " (orb {$orb})" : '')
+                    . ($note !== '' ? ': ' . $note : '');
+            }
+            if ($aspectLines !== []) {
+                $lines[] = 'Key aspects between you (sole source):';
+                $lines = array_merge($lines, $aspectLines);
+            } else {
+                $lines[] = 'WARNING: no aspects arrived; ask to recalculate synastry before inventing the dynamic.';
+            }
+            return $lines;
+        }
+
+        if ($type === 'composite') {
+            $a = is_array($chart['person_a'] ?? null) ? $chart['person_a'] : [];
+            $b = is_array($chart['person_b'] ?? null) ? $chart['person_b'] : [];
+            $aName = trim((string) ($a['name'] ?? 'Person A')) ?: 'Person A';
+            $bName = trim((string) ($b['name'] ?? 'Person B')) ?: 'Person B';
+            $lines = [
+                'On-screen chart type: COMPOSITE CHART (relationship midpoints).',
+                'HARD RULES: interpret ONLY the bond chart with the midpoint placements listed below. Do not treat it as one person’s natal chart.',
+                'If an internal tool shows a conflicting natal, IGNORE it — the midpoint list wins (includes Ascendant when present).',
+                'Call the chart a “composite chart” or “DNA of the bond”.',
+                "Person A: {$aName}",
+                "Person B: {$bName}",
+            ];
+            if ($placementLines !== []) {
+                $lines[] = 'Calculated midpoint positions (sole source):';
+                $lines = array_merge($lines, $placementLines);
+            } else {
+                $lines[] = 'WARNING: no midpoints arrived; ask to recalculate the composite before inventing signs.';
             }
             return $lines;
         }
