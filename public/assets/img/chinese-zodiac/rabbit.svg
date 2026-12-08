@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none" role="img" aria-label="Conejo">
+  <circle cx="100" cy="100" r="78" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+  <polygon fill="currentColor" fill-opacity="0.92" points="70,150 74,130 80,118 90,112 96,70 92,40 98,28 106,42 108,70 112,48 118,30 126,44 124,78 130,100 138,112 146,120 148,132 140,142 128,148 116,154 100,158 84,156 70,150"/>
+  <circle cx="118" cy="108" r="4" fill="var(--void, #010c1d)"/>
+  <polygon fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" points="70,150 74,130 80,118 90,112 96,70 92,40 98,28 106,42 108,70 112,48 118,30 126,44 124,78 130,100 138,112 146,120 148,132 140,142 128,148 116,154 100,158 84,156 70,150"/>
+</svg>

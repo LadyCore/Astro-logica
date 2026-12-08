@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none" role="img" aria-label="Cabra">
+  <circle cx="100" cy="100" r="78" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+  <polygon fill="currentColor" fill-opacity="0.92" points="60,150 66,130 74,116 88,108 94,92 84,70 76,48 88,42 98,58 104,74 112,56 122,40 134,46 126,64 120,82 128,96 144,104 154,116 152,132 138,144 118,152 96,156 76,154 60,150"/>
+  <circle cx="116" cy="112" r="4" fill="var(--void, #010c1d)"/>
+  <polygon fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" points="60,150 66,130 74,116 88,108 94,92 84,70 76,48 88,42 98,58 104,74 112,56 122,40 134,46 126,64 120,82 128,96 144,104 154,116 152,132 138,144 118,152 96,156 76,154 60,150"/>
+</svg>

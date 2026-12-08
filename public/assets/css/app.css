@@ -370,6 +370,7 @@ body.page-hoy .site-header {
 
 .astro-field input[type="text"],
 .astro-field input[type="number"],
+.astro-field input[type="date"],
 .astro-field input[type="datetime-local"] {
   width: 100%;
   padding: 0.55rem 0.65rem;
@@ -1948,6 +1949,12 @@ body.page-home #main {
     text-align: center;
     justify-items: center;
   }
+
+  .home-chinese {
+    grid-template-columns: 1fr;
+    text-align: center;
+    justify-items: center;
+  }
 }
 
 @media (max-width: 640px) {
@@ -2925,4 +2932,209 @@ body.has-astro-notice {
   .sobre-reviews {
     padding: 1.1rem 1rem 1.25rem;
   }
+}
+
+/* —— Horóscopo chino (home teaser + dedicated page) —— */
+.home-chinese {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 1.25rem 1.5rem;
+  align-items: center;
+  padding: 1.45rem 1.5rem;
+  border: 1px solid var(--gold-line);
+  border-radius: 1rem;
+  background:
+    radial-gradient(ellipse 55% 90% at 92% 20%, rgba(201, 164, 106, 0.16), transparent 55%),
+    radial-gradient(ellipse 40% 70% at 8% 80%, rgba(80, 120, 180, 0.12), transparent 60%),
+    linear-gradient(135deg, rgba(4, 14, 29, 0.92), rgba(10, 20, 34, 0.88));
+  animation: chinese-teaser-in 0.9s var(--ease) both;
+}
+
+.home-chinese-copy h2 {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-display);
+  font-size: 1.85rem;
+  font-weight: 600;
+  color: var(--gold-bright);
+}
+
+.home-chinese-element {
+  margin: 0 0 0.55rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.home-chinese-blurb {
+  margin: 0;
+  max-width: 36rem;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+.chinese-animal-art {
+  margin: 0;
+}
+
+.chinese-animal-frame {
+  display: grid;
+  place-items: center;
+  width: 6.25rem;
+  height: 6.25rem;
+  border-radius: 50%;
+  border: 1px solid var(--gold-line);
+  color: var(--gold-bright);
+  background:
+    radial-gradient(circle at 35% 30%, rgba(201, 164, 106, 0.18), transparent 55%),
+    rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 0 24px rgba(201, 164, 106, 0.08);
+  animation: chinese-art-glow 5.5s ease-in-out infinite;
+}
+
+.chinese-animal-frame svg {
+  width: 78%;
+  height: 78%;
+  display: block;
+}
+
+.chinese-animal-art--result .chinese-animal-frame {
+  width: 11rem;
+  height: 11rem;
+  animation: chinese-art-glow 5.5s ease-in-out infinite, chinese-art-rise 0.85s var(--ease) both;
+}
+
+.chinese-animal-fallback {
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  color: var(--gold-bright);
+}
+
+.chinese-page .chinese-form {
+  margin-top: 0.5rem;
+}
+
+.chinese-field-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.chinese-form .form-hint {
+  margin: -0.35rem 0 1rem;
+}
+
+.form-note {
+  margin: 0.85rem 0 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.chinese-result {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.5rem 1.75rem;
+  align-items: center;
+  margin-top: 1.5rem;
+  padding: 1.5rem 1.6rem;
+  border: 1px solid var(--gold-line);
+  border-radius: 1rem;
+  background:
+    radial-gradient(ellipse 50% 80% at 0% 50%, rgba(201, 164, 106, 0.14), transparent 55%),
+    var(--card-bg);
+  animation: chinese-result-in 0.75s var(--ease) both;
+}
+
+.chinese-result-copy h2 {
+  margin: 0 0 0.45rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 3vw, 2.35rem);
+  font-weight: 600;
+  color: var(--gold-bright);
+}
+
+.chinese-meta {
+  margin: 0 0 0.35rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.chinese-query-date {
+  margin: 0 0 0.85rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.chinese-blurb {
+  margin: 0 0 0.65rem;
+  max-width: 38rem;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: var(--cream);
+}
+
+.chinese-element-blurb {
+  margin: 0 0 0.85rem;
+  max-width: 38rem;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+.chinese-footnote {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
+@keyframes chinese-teaser-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes chinese-result-in {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes chinese-art-rise {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes chinese-art-glow {
+  0%, 100% { box-shadow: inset 0 0 24px rgba(201, 164, 106, 0.08); }
+  50% { box-shadow: inset 0 0 32px rgba(201, 164, 106, 0.2), 0 0 18px rgba(201, 164, 106, 0.12); }
+}
+
+@media (max-width: 720px) {
+  .chinese-result {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .chinese-field-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-chinese,
+  .chinese-result,
+  .chinese-animal-frame,
+  .chinese-animal-art--result .chinese-animal-frame {
+    animation: none;
+  }
+}
+
+[data-theme="light"] .home-chinese {
+  background:
+    radial-gradient(ellipse 55% 90% at 92% 20%, rgba(201, 164, 106, 0.2), transparent 55%),
+    linear-gradient(135deg, rgba(255, 252, 246, 0.95), rgba(247, 241, 230, 0.92));
+}
+
+[data-theme="light"] .chinese-blurb {
+  color: var(--text);
 }

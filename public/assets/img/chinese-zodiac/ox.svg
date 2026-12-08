@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none" role="img" aria-label="Buey">
+  <circle cx="100" cy="100" r="78" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+  <polygon fill="currentColor" fill-opacity="0.92" points="55,150 60,128 68,112 82,104 88,90 78,70 70,52 82,48 94,62 100,78 110,62 122,48 134,52 126,70 118,88 124,100 142,108 154,120 152,136 138,148 118,154 96,156 74,152 55,150"/>
+  <circle cx="112" cy="118" r="4" fill="var(--void, #010c1d)"/>
+  <polygon fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" points="55,150 60,128 68,112 82,104 88,90 78,70 70,52 82,48 94,62 100,78 110,62 122,48 134,52 126,70 118,88 124,100 142,108 154,120 152,136 138,148 118,154 96,156 74,152 55,150"/>
+</svg>

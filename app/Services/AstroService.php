@@ -736,6 +736,84 @@ final class AstroService
     }
 
     /**
+     * Chinese lunisolar calendar for a Gregorian date —
+     * FreeAstroAPI GET /api/v1/chinese/calendar/{YYYY-MM-DD}
+     *
+     * Cached by date (default 24h). Prefer year_profiles.lunar_new_year for
+     * the popular animal-year convention.
+     *
+     * @return array<string, mixed>
+     */
+    public function getChineseCalendar(string $date): array
+    {
+        if (!$this->hasApiKey()) {
+            return ['error' => true, 'message' => 'Falta FREE_ASTRO_API_KEY'];
+        }
+
+        $date = trim($date);
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return ['error' => true, 'message' => 'Fecha inválida. Usá el formato AAAA-MM-DD.'];
+        }
+
+        $cached = $this->readChineseCalendarCache($date);
+        if ($cached !== null) {
+            $cached['_cache'] = 'hit';
+            return $cached;
+        }
+
+        $api = $this->config['astro_api'] ?? [];
+        $basePath = (string) ($api['chinese_calendar_path'] ?? '/api/v1/chinese/calendar');
+        $path = rtrim($basePath, '/') . '/' . rawurlencode($date);
+
+        $result = $this->curlGet($path, [], 'application/json');
+        if ($result['http_code'] !== 200 || $result['body'] === '') {
+            $detail = '';
+            if ($result['body'] !== '') {
+                $decoded = json_decode($result['body'], true);
+                if (is_array($decoded)) {
+                    $detail = is_string($decoded['detail'] ?? null)
+                        ? (string) $decoded['detail']
+                        : (is_string($decoded['message'] ?? null) ? (string) $decoded['message'] : '');
+                }
+            }
+            if ($result['http_code'] === 429) {
+                $stale = $this->readChineseCalendarCache($date, allowExpired: true);
+                if ($stale !== null) {
+                    $stale['_cache'] = 'stale';
+                    return $stale;
+                }
+                return [
+                    'error' => true,
+                    'message' => 'El cielo en vivo está ocupado. Esperá un momento y reintentá.',
+                    'http_code' => $result['http_code'],
+                ];
+            }
+            $stale = $this->readChineseCalendarCache($date, allowExpired: true);
+            if ($stale !== null) {
+                $stale['_cache'] = 'stale';
+                return $stale;
+            }
+            $base = $detail !== ''
+                ? $detail
+                : ($result['error'] !== '' ? $result['error'] : 'Error al consultar el calendario chino');
+            return [
+                'error' => true,
+                'message' => $base,
+                'http_code' => $result['http_code'],
+            ];
+        }
+
+        $data = json_decode($result['body'], true);
+        if (!is_array($data)) {
+            return ['error' => true, 'message' => 'Respuesta inválida'];
+        }
+
+        $this->writeChineseCalendarCache($date, $data);
+        $data['_cache'] = 'miss';
+        return $data;
+    }
+
+    /**
      * Daily Horoscope by sun sign — FreeAstroAPI /api/v2/horoscope/daily/sign
      *
      * @return array<string, mixed>
@@ -1146,6 +1224,59 @@ final class AstroService
     private function chartCacheDir(): string
     {
         return dirname(__DIR__, 2) . '/storage/cache';
+    }
+
+    private function chineseCalendarCacheSeconds(): int
+    {
+        return (int) ($this->config['astro_api']['chinese_calendar_cache_seconds']
+            ?? 86400);
+    }
+
+    private function chineseCalendarCachePath(string $date): string
+    {
+        return $this->chartCacheDir() . '/chinese-cal-' . $date . '.json';
+    }
+
+    /** @return array<string, mixed>|null */
+    private function readChineseCalendarCache(string $date, bool $allowExpired = false): ?array
+    {
+        $path = $this->chineseCalendarCachePath($date);
+        if (!is_readable($path)) {
+            return null;
+        }
+        $ttl = $this->chineseCalendarCacheSeconds();
+        $age = time() - (int) filemtime($path);
+        if (!$allowExpired && $ttl > 0 && $age > $ttl) {
+            return null;
+        }
+        // Hard ceiling for stale recovery: 30 days (calendar is date-stable).
+        if ($allowExpired && $age > 2_592_000) {
+            return null;
+        }
+        $raw = file_get_contents($path);
+        if (!is_string($raw) || $raw === '') {
+            return null;
+        }
+        $data = json_decode($raw, true);
+        return is_array($data) ? $data : null;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function writeChineseCalendarCache(string $date, array $data): void
+    {
+        if ($this->chineseCalendarCacheSeconds() <= 0) {
+            return;
+        }
+        $dir = $this->chartCacheDir();
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $payload = $data;
+        unset($payload['_cache'], $payload['error'], $payload['message'], $payload['http_code']);
+        @file_put_contents(
+            $this->chineseCalendarCachePath($date),
+            json_encode($payload, JSON_UNESCAPED_UNICODE)
+        );
     }
 
     private function readChartCache(string $fileName, bool $allowExpired = false): ?string
