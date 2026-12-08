@@ -65,10 +65,12 @@ return [
         'mp_public_key' => (string) $env('MP_PUBLIC_KEY', ''),
         'mp_webhook_secret' => (string) $env('MP_WEBHOOK_SECRET', ''),
         'contact_email' => (string) $env('PACK_CONTACT_EMAIL', 'astro.logica.uge@gmail.com'),
+        // Anchor: ARS = round(dólar oficial × PACK_PRICE_USD). PACK_PRICE_ARS is fallback only.
         'price_usd' => (string) $env('PACK_PRICE_USD', '1.25'),
         'price_ars' => (string) $env('PACK_PRICE_ARS', '2050'),
         'currency' => strtoupper((string) $env('PACK_CURRENCY', 'ARS')),
         'queries' => (int) $env('PACK_QUERIES', 3),
+        'fx_cache_seconds' => (int) $env('PACK_FX_CACHE_SECONDS', 1800),
     ],
 
     // Natal PDF overlay layout (Canva template + stamp coordinates).

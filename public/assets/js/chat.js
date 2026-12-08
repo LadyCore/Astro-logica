@@ -210,6 +210,18 @@
     return out;
   }
 
+  function formatArsAmount(value) {
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n) || n <= 0) {
+      return String(value || "");
+    }
+    try {
+      return n.toLocaleString("es-AR");
+    } catch (_) {
+      return String(n);
+    }
+  }
+
   function hadPaidCredits() {
     return bonus > 0 || used > freeCap;
   }
@@ -287,7 +299,8 @@
       noticeLead.textContent = [limitLine, packLead].filter(Boolean).join(" ");
     }
     if (noticePrice) {
-      const ars = (pack && pack.price_ars) || "";
+      const arsRaw = (pack && pack.price_ars) || "";
+      const ars = formatArsAmount(arsRaw);
       const currency = (pack && pack.currency) || "ARS";
       const usd = (pack && pack.price_usd) || "1.25";
       const amountLine = fillTemplate(i18n.pack_amount || "", {
@@ -295,7 +308,13 @@
         currency: currency,
       });
       const usdLine = fillTemplate(i18n.pack_amount_usd || "", { usd: usd });
-      noticePrice.textContent = [amountLine, usdLine].filter(Boolean).join(" · ");
+      const fxNote =
+        pack && pack.fx_tracks_oficial
+          ? i18n.pack_fx_note || ""
+          : "";
+      noticePrice.textContent = [amountLine, usdLine, fxNote]
+        .filter(Boolean)
+        .join(" · ");
     }
     if (packCtaBtn) {
       packCtaBtn.hidden = false;

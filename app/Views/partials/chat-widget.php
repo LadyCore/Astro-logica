@@ -195,6 +195,7 @@ $i18nPayload = [
     'pack_lead' => $t('chat.pack.lead'),
     'pack_amount' => $t('chat.pack.amount'),
     'pack_amount_usd' => $t('chat.pack.amount_usd'),
+    'pack_fx_note' => $t('chat.pack.fx_note'),
     'pack_cta' => $t('chat.pack.cta'),
     'pack_hint' => $t('chat.pack.hint'),
     'pack_unavailable' => $t('chat.pack.unavailable'),

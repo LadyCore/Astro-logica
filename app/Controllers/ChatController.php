@@ -86,6 +86,7 @@ final class ChatController extends Controller
         $nonce = bin2hex(random_bytes(4));
         $externalRef = 'astro|' . $quota['person_key'] . '|' . $nonce;
         $queries = (int) $pack['queries'];
+        // Same ARS shown in the pay popup for this checkout response.
         $unitPrice = (float) $pack['price_ars'];
         $currency = (string) $pack['currency'];
 
@@ -106,6 +107,9 @@ final class ChatController extends Controller
                 'person_key' => $quota['person_key'],
                 'visitor_id' => $quota['visitor_id'],
                 'pack_queries' => $queries,
+                'price_ars' => $unitPrice,
+                'price_usd' => (string) ($pack['price_usd'] ?? '1.25'),
+                'rate_source' => (string) ($pack['rate_source'] ?? ''),
             ],
         ]);
 

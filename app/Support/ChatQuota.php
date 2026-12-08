@@ -137,7 +137,10 @@ final class ChatQuota
      *   price_ars:string,
      *   currency:string,
      *   contact_email:string,
-     *   public_key:string
+     *   public_key:string,
+     *   official_rate:?float,
+     *   rate_source:string,
+     *   fx_tracks_oficial:bool
      * }
      */
     public static function packPublicConfig(array $config): array
@@ -147,15 +150,8 @@ final class ChatQuota
         $publicKey = trim((string) ($pack['mp_public_key'] ?? ''));
         $email = trim((string) ($pack['contact_email'] ?? 'astro.logica.uge@gmail.com'));
         $queries = max(1, (int) ($pack['queries'] ?? 3));
-        $priceUsd = trim((string) ($pack['price_usd'] ?? '1.25'));
-        $priceArs = trim((string) ($pack['price_ars'] ?? '2050'));
-        $currency = strtoupper(trim((string) ($pack['currency'] ?? 'ARS')));
-        if ($currency === '') {
-            $currency = 'ARS';
-        }
-        if ($priceArs === '' || !is_numeric($priceArs) || (float) $priceArs <= 0) {
-            $priceArs = '2050';
-        }
+
+        $priced = PackPrice::resolve($config);
 
         // Happy path requires Mercado Pago access token. Missing → "pago no disponible".
         $enabled = $token !== '';
@@ -163,11 +159,14 @@ final class ChatQuota
         return [
             'enabled' => $enabled,
             'queries' => $queries,
-            'price_usd' => $priceUsd !== '' ? $priceUsd : '1.25',
-            'price_ars' => $priceArs,
-            'currency' => $currency,
+            'price_usd' => $priced['price_usd'],
+            'price_ars' => $priced['price_ars'],
+            'currency' => $priced['currency'],
             'contact_email' => $email !== '' ? $email : 'astro.logica.uge@gmail.com',
             'public_key' => $publicKey,
+            'official_rate' => $priced['official_rate'],
+            'rate_source' => $priced['rate_source'],
+            'fx_tracks_oficial' => $priced['rate_source'] !== 'fallback',
         ];
     }
 
