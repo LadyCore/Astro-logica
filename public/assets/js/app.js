@@ -76,6 +76,30 @@
     if (e.key === "Escape") closeAllDrops();
   });
 
+  // Sign picker: keep .is-selected in sync with the checked radio (desktop + mobile).
+  document.querySelectorAll(".sign-picker").forEach((picker) => {
+    const syncSelected = () => {
+      picker.querySelectorAll(".sign-chip").forEach((chip) => {
+        const input = chip.querySelector('input[type="radio"]');
+        const on = !!(input && input.checked);
+        chip.classList.toggle("is-selected", on);
+        chip.setAttribute("aria-selected", on ? "true" : "false");
+      });
+    };
+    picker.addEventListener("change", syncSelected);
+    picker.addEventListener("click", (e) => {
+      const chip = e.target && e.target.closest ? e.target.closest(".sign-chip") : null;
+      if (!chip || !picker.contains(chip)) return;
+      const input = chip.querySelector('input[type="radio"]');
+      if (input && !input.checked) {
+        input.checked = true;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      syncSelected();
+    });
+    syncSelected();
+  });
+
   const canvas = document.getElementById("starfield");
   let ctx;
   let stars = [];

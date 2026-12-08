@@ -50,6 +50,7 @@ final class LiveSkyAligner
 
         $signNameEn = PlanetMeanings::signName($signId, 'en');
         $phaseLabelEn = $this->phaseLabel($phase, 'en');
+        $preferEs = $locale === 'es';
 
         foreach (['text', 'overview', 'general', 'summary', 'weekly_summary', 'love', 'career', 'money', 'health'] as $key) {
             if (isset($content[$key]) && is_string($content[$key]) && $content[$key] !== '') {
@@ -58,15 +59,16 @@ final class LiveSkyAligner
                     $signName,
                     $signNameEn,
                     $phaseLabel,
-                    $phaseLabelEn
+                    $phaseLabelEn,
+                    $preferEs
                 );
             }
         }
         if (isset($content['supporting_insights']) && is_array($content['supporting_insights'])) {
             $content['supporting_insights'] = array_map(
-                function ($line) use ($signName, $signNameEn, $phaseLabel, $phaseLabelEn) {
+                function ($line) use ($signName, $signNameEn, $phaseLabel, $phaseLabelEn, $preferEs) {
                     return is_string($line)
-                        ? $this->rewriteSkyMentions($line, $signName, $signNameEn, $phaseLabel, $phaseLabelEn)
+                        ? $this->rewriteSkyMentions($line, $signName, $signNameEn, $phaseLabel, $phaseLabelEn, $preferEs)
                         : $line;
                 },
                 $content['supporting_insights']
@@ -123,13 +125,27 @@ final class LiveSkyAligner
         string $signNameEn,
         string $phaseLabelEs,
         string $phaseLabelEn,
+        bool $preferEs = false,
     ): string {
-        // Keep phrase language: EN stays EN, ES stays ES (avoid "With the Luna en …").
-        $text = preg_replace(
-            '/\bMoon\s+in\s+[A-Za-zÁÉÍÓÚáéíóúüñÑ]+/iu',
-            'Moon in ' . $signNameEn,
-            $text
-        ) ?? $text;
+        // Spanish UI: rewrite leftover English "Moon in …" into Spanish too.
+        if ($preferEs) {
+            $text = preg_replace(
+                '/\bWith the Moon\s+in\s+[A-Za-zÁÉÍÓÚáéíóúüñÑ]+/iu',
+                'Con la Luna en ' . $signNameEs,
+                $text
+            ) ?? $text;
+            $text = preg_replace(
+                '/\bMoon\s+in\s+[A-Za-zÁÉÍÓÚáéíóúüñÑ]+/iu',
+                'Luna en ' . $signNameEs,
+                $text
+            ) ?? $text;
+        } else {
+            $text = preg_replace(
+                '/\bMoon\s+in\s+[A-Za-zÁÉÍÓÚáéíóúüñÑ]+/iu',
+                'Moon in ' . $signNameEn,
+                $text
+            ) ?? $text;
+        }
         $text = preg_replace(
             '/\bLuna\s+en\s+[A-Za-zÁÉÍÓÚáéíóúüñÑ]+/iu',
             'Luna en ' . $signNameEs,

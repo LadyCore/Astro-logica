@@ -104,12 +104,12 @@ final class HoroscopeLocalizer
             }
         }
         if (isset($lucky['time']) && is_string($lucky['time'])) {
-            $lucky['time'] = $this->translator->translate($lucky['time'], 'en', 'es');
+            $lucky['time'] = $this->toSpanish((string) $lucky['time']);
         }
         if (isset($lucky['time_window']) && is_array($lucky['time_window'])) {
             $display = (string) ($lucky['time_window']['display'] ?? '');
             if ($display !== '') {
-                $lucky['time'] = $this->translator->translate($display, 'en', 'es');
+                $lucky['time'] = $this->toSpanish($display);
             }
         }
         return $lucky;
@@ -166,26 +166,210 @@ final class HoroscopeLocalizer
 
     private function toSpanish(string $text): string
     {
-        $translated = $this->translator->translate($text, 'en', 'es');
-        // MyMemory/GTX sometimes echo English or 429; one paced retry on short failure.
-        if ($this->stillLooksEnglish($translated) && $translated === $text) {
-            usleep(120_000);
-            $retry = $this->translator->translate($text, 'en', 'es');
-            if ($retry !== '' && !$this->stillLooksEnglish($retry)) {
-                $translated = $retry;
+        // Prefer deterministic FreeAstroAPI templates first — avoids EN leftovers + "y".
+        $polished = $this->phraseBookEs($text);
+        if ($this->hasEnglishResidue($polished)) {
+            $translated = $this->translator->translate($polished, 'en', 'es');
+            if ($translated !== '' && !$this->hasEnglishResidue($translated)) {
+                $polished = $translated;
+            } elseif ($this->hasEnglishResidue($translated) === false && $translated !== '') {
+                $polished = $translated;
+            } else {
+                // Translator may 429 or echo EN; phrase-book the original again after a short retry.
+                usleep(120_000);
+                $retry = $this->translator->translate($text, 'en', 'es');
+                if ($retry !== '' && !$this->hasEnglishResidue($retry)) {
+                    $polished = $this->phraseBookEs($retry);
+                } else {
+                    $polished = $this->phraseBookEs($polished);
+                }
             }
         }
-        // Always polish with the FreeAstroAPI phrase book (labels + boilerplate).
-        return $this->phraseBookEs($translated);
+
+        // Final polish pass for any residual English template pieces.
+        $polished = $this->phraseBookEs($polished);
+
+        // Never swap and→y while English content words remain (causes "structure y execution").
+        if (!$this->hasEnglishResidue($polished)) {
+            $polished = preg_replace('/\band\b/i', 'y', $polished) ?? $polished;
+        }
+
+        return $polished;
     }
 
     /**
-     * Deterministic EN→ES rewrite for FreeAstroAPI weekly/personal boilerplate.
+     * Deterministic EN→ES rewrite for FreeAstroAPI daily-sign + weekly/personal boilerplate.
      */
     private function phraseBookEs(string $text): string
     {
+        $signs = [
+            'aries' => 'Aries', 'taurus' => 'Tauro', 'gemini' => 'Géminis', 'cancer' => 'Cáncer',
+            'leo' => 'Leo', 'virgo' => 'Virgo', 'libra' => 'Libra', 'scorpio' => 'Escorpio',
+            'sagittarius' => 'Sagitario', 'capricorn' => 'Capricornio', 'aquarius' => 'Acuario',
+            'pisces' => 'Piscis',
+        ];
+        $phases = [
+            'New Moon' => 'Luna Nueva',
+            'Waxing Crescent' => 'Luna Creciente',
+            'First Quarter' => 'Cuarto Creciente',
+            'Waxing Gibbous' => 'Gibosa Creciente',
+            'Full Moon' => 'Luna Llena',
+            'Waning Gibbous' => 'Gibosa Menguante',
+            'Last Quarter' => 'Cuarto Menguante',
+            'Waning Crescent' => 'Luna Menguante',
+        ];
+        $elements = [
+            'fire lens' => 'lente de fuego',
+            'earth lens' => 'lente de tierra',
+            'air lens' => 'lente de aire',
+            'water lens' => 'lente de agua',
+        ];
+
+        $domains = [
+            'love' => 'amor',
+            'career' => 'carrera',
+            'money' => 'dinero',
+            'health' => 'salud',
+            'work' => 'trabajo',
+            'finances' => 'finanzas',
+            'relationships' => 'vínculos',
+        ];
+        $methods = [
+            'structure and execution' => 'estructura y ejecución',
+            'resource stewardship' => 'administración de recursos',
+            'openness and emotional honesty' => 'apertura y honestidad emocional',
+            'reliability and follow-through' => 'constancia y seguimiento',
+            'patience and pacing' => 'paciencia y ritmo',
+            'clarity and boundaries' => 'claridad y límites',
+            'warmth and presence' => 'calidez y presencia',
+            'discipline and planning' => 'disciplina y planificación',
+        ];
+
+        // Daily-sign template: "With the Moon in X (Phase), Sign picks up the day's sky through a Y lens."
+        $text = preg_replace_callback(
+            '/\bWith the Moon in\s+([A-Za-z]+)\s*\(([^)]+)\)\s*,\s*([A-Za-z]+)\s+picks up the day\'?s sky through an?\s+([a-z]+)\s+lens\./i',
+            static function (array $m) use ($signs, $phases, $elements): string {
+                $moonSign = $signs[strtolower($m[1])] ?? $m[1];
+                $phase = $phases[$m[2]] ?? ($phases[ucwords(strtolower($m[2]))] ?? $m[2]);
+                $sign = $signs[strtolower($m[3])] ?? $m[3];
+                $lensKey = strtolower($m[4]) . ' lens';
+                $lens = $elements[$lensKey] ?? ('lente de ' . strtolower($m[4]));
+                return 'Con la Luna en ' . $moonSign . ' (' . $phase . '), ' . $sign
+                    . ' capta el cielo del día a través de una ' . $lens . '.';
+            },
+            $text
+        ) ?? $text;
+
+        // "Your ruler Venus … shaping today's career direction."
+        $text = preg_replace_callback(
+            '/\bYour ruler\s+([A-Za-z]+)\s+is in a supportive condition from the\s+(\d+)(?:st|nd|rd|th)\s+house,\s+shaping today\'?s\s+([a-z]+)\s+direction\./i',
+            static function (array $m) use ($domains): string {
+                $domain = $domains[strtolower($m[3])] ?? strtolower($m[3]);
+                return 'Tu regente ' . $m[1] . ' está en una condición de apoyo desde la casa ' . $m[2]
+                    . ', marcando la dirección de ' . $domain . ' de hoy.';
+            },
+            $text
+        ) ?? $text;
+
+        // "For Taurus, this works best through structure and execution."
+        $text = preg_replace_callback(
+            '/\bFor\s+([A-Za-z]+),\s+this works best through\s+([^.]+)\./i',
+            static function (array $m) use ($signs, $methods): string {
+                $sign = $signs[strtolower($m[1])] ?? $m[1];
+                $raw = strtolower(trim($m[2]));
+                $method = $methods[$raw] ?? $m[2];
+                foreach ($methods as $en => $es) {
+                    $method = str_ireplace($en, $es, $method);
+                }
+                $method = preg_replace('/\band\b/i', 'y', $method) ?? $method;
+                return 'Para ' . $sign . ', esto funciona mejor a través de ' . $method . '.';
+            },
+            $text
+        ) ?? $text;
+
+        // "Center your decisions on career and use structure and execution to convert momentum into concrete results."
+        $text = preg_replace_callback(
+            '/\bCenter your decisions on\s+([a-z]+)\s+and use\s+(.+?)\s+to convert momentum into concrete results\./i',
+            static function (array $m) use ($domains, $methods): string {
+                $domain = $domains[strtolower($m[1])] ?? strtolower($m[1]);
+                $raw = strtolower(trim($m[2]));
+                $method = $methods[$raw] ?? $m[2];
+                foreach ($methods as $en => $es) {
+                    $method = str_ireplace($en, $es, $method);
+                }
+                $method = preg_replace('/\band\b/i', 'y', $method) ?? $method;
+                return 'Centrá tus decisiones en ' . $domain . ' y usá ' . $method
+                    . ' para convertir el impulso en resultados concretos.';
+            },
+            $text
+        ) ?? $text;
+
+        $text = preg_replace(
+            '/\bJupiter activating your\s+(\d+)(?:st|nd|rd|th)\s+house prioritizes professional direction\./i',
+            'Júpiter activando tu casa $1 prioriza la dirección profesional.',
+            $text
+        ) ?? $text;
+
+        // Insight boilerplate.
+        $text = preg_replace(
+            '/\bGood window for presenting, pitching, or sharing a personal update with confidence and warmth\./i',
+            'Buena ventana para presentar, proponer o compartir una novedad personal con confianza y calidez.',
+            $text
+        ) ?? $text;
+        $text = preg_replace(
+            '/\bNourishment, rest, and a bit of play make motivation steadier and reduce emotional noise\./i',
+            'Nutrición, descanso y un poco de juego estabilizan la motivación y bajan el ruido emocional.',
+            $text
+        ) ?? $text;
+        $text = preg_replace(
+            '/\bIf you feel reactive, reduce input: fewer conversations, simpler tasks, and a short reset before responding\./i',
+            'Si te sentís reactivo/a, reducí estímulos: menos conversaciones, tareas más simples y una pausa corta antes de responder.',
+            $text
+        ) ?? $text;
+
+        $text = preg_replace(
+            '/\bpicks up the day\'?s sky through an?\s+([a-z]+)\s+lens/i',
+            'capta el cielo del día a través de una lente de $1',
+            $text
+        ) ?? $text;
+        $text = preg_replace('/\bWith the Moon in\s+/i', 'Con la Luna en ', $text) ?? $text;
+        $text = preg_replace('/\bMoon in\s+/i', 'Luna en ', $text) ?? $text;
+        $text = preg_replace('/\bthe day\'?s sky\b/i', 'el cielo del día', $text) ?? $text;
+        $text = preg_replace('/\btoday\'?s\s+(love|career|money|health)\s+direction\b/i', 'dirección de $1 de hoy', $text) ?? $text;
+        $text = preg_replace('/\btoday\'?s\b/i', 'de hoy', $text) ?? $text;
+        $text = preg_replace('/\bshaping\b/i', 'marcando', $text) ?? $text;
+        $text = preg_replace('/\blove direction\b/i', 'dirección del amor', $text) ?? $text;
+        $text = preg_replace('/\bcareer direction\b/i', 'dirección de carrera', $text) ?? $text;
+        $text = preg_replace('/\bmoney direction\b/i', 'dirección del dinero', $text) ?? $text;
+        $text = preg_replace('/\bhealth direction\b/i', 'dirección de la salud', $text) ?? $text;
+        $text = preg_replace('/\bprofessional direction\b/i', 'dirección profesional', $text) ?? $text;
+        $text = preg_replace('/\bsupportive condition\b/i', 'condición de apoyo', $text) ?? $text;
+        $text = preg_replace('/\bprioritizes\b/i', 'prioriza', $text) ?? $text;
+        $text = preg_replace('/\bactivating your\b/i', 'activando tu', $text) ?? $text;
+        $text = preg_replace('/\bfrom the\s+(\d+)(?:st|nd|rd|th)\s+house\b/i', 'desde la casa $1', $text) ?? $text;
+        $text = preg_replace('/\byour\s+(\d+)(?:st|nd|rd|th)\s+house\b/i', 'tu casa $1', $text) ?? $text;
+        $text = preg_replace('/\bYour ruler\b/i', 'Tu regente', $text) ?? $text;
+        $text = preg_replace('/\bpicks up\b/i', 'capta', $text) ?? $text;
+        $text = preg_replace('/\bthrough a\b/i', 'a través de una', $text) ?? $text;
+        $text = preg_replace('/\bthis works best through\b/i', 'esto funciona mejor a través de', $text) ?? $text;
+        $text = preg_replace('/\bCenter your decisions on\b/i', 'Centrá tus decisiones en', $text) ?? $text;
+        $text = preg_replace('/\bto convert momentum into concrete results\b/i', 'para convertir el impulso en resultados concretos', $text) ?? $text;
+        $text = preg_replace('/\bresource stewardship\b/i', 'administración de recursos', $text) ?? $text;
+        $text = preg_replace('/\bstructure and execution\b/i', 'estructura y ejecución', $text) ?? $text;
+        $text = preg_replace('/\bopenness and emotional honesty\b/i', 'apertura y honestidad emocional', $text) ?? $text;
+        $text = preg_replace('/\breliability and follow-through\b/i', 'constancia y seguimiento', $text) ?? $text;
+
+        foreach ($phases as $en => $es) {
+            $text = str_ireplace($en, $es, $text);
+        }
+        foreach ($signs as $en => $es) {
+            $text = preg_replace('/\b' . preg_quote($en, '/') . '\b/i', $es, $text) ?? $text;
+        }
+        foreach ($elements as $en => $es) {
+            $text = str_ireplace($en, $es, $text);
+        }
+
         $replacements = [
-            'From January' => 'Del 1 de enero', // placeholder overwritten by month regex below
             'the week centers on' => 'la semana se centra en',
             'with timing led by' => 'con tiempos marcados por',
             'The timeline shows' => 'La línea de tiempo muestra',
@@ -206,16 +390,33 @@ final class HoroscopeLocalizer
             'Background Themes' => 'Temas de fondo',
             'Transit Yod' => 'Yod de tránsito',
             'Transit T Square' => 'T-cuadrada de tránsito',
-            'Sun Square Natal Mars' => 'Sol en cuadratura a Marte natal',
-            'Mercury Trine Natal Midheaven' => 'Mercurio en trígono al Medio Cielo natal',
-            'Sun Conjunction Natal IC' => 'Sol en conjunción al Fondo del Cielo natal',
             'daily climate' => 'clima diario',
             'action & energy' => 'acción y energía',
             'mind & decisions' => 'mente y decisiones',
             'relationships & bonds' => 'vínculos y relaciones',
             'structure & career' => 'estructura y carrera',
+            'is in a' => 'está en una',
+            'water lens' => 'lente de agua',
+            'fire lens' => 'lente de fuego',
+            'earth lens' => 'lente de tierra',
+            'air lens' => 'lente de aire',
+            'and use' => 'y usá',
+            'concrete results' => 'resultados concretos',
+            'emotional noise' => 'ruido emocional',
+            'personal update' => 'novedad personal',
+            'confidence and warmth' => 'confianza y calidez',
+            'simpler tasks' => 'tareas más simples',
+            'fewer conversations' => 'menos conversaciones',
+            'short reset' => 'pausa corta',
+            'before responding' => 'antes de responder',
+            'make motivation steadier' => 'estabilizan la motivación',
+            'reduce emotional noise' => 'bajan el ruido emocional',
+            'If you feel reactive' => 'Si te sentís reactivo/a',
+            'reduce input' => 'reducí estímulos',
+            'Good window for' => 'Buena ventana para',
+            'works best through' => 'funciona mejor a través de',
+            'convert momentum' => 'convertir el impulso',
         ];
-        unset($replacements['From January']);
 
         // Longer keys first.
         uksort($replacements, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
@@ -238,7 +439,6 @@ final class HoroscopeLocalizer
             },
             $text
         ) ?? $text;
-        // Leftover English month names after partial rewrites ("Del December 7 al …").
         $text = preg_replace_callback(
             '/\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/i',
             static function (array $m) use ($months): string {
@@ -267,6 +467,11 @@ final class HoroscopeLocalizer
             'descendant' => 'Descendente',
             'north node' => 'Nodo Norte',
             'south node' => 'Nodo Sur',
+            'mars' => 'Marte',
+            'moon' => 'Luna',
+            'sun' => 'Sol',
+            'venus' => 'Venus',
+            'mercury' => 'Mercurio',
         ];
         $text = preg_replace_callback(
             '/\b(Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Uranus|Neptune|Pluto)\s+(Conjunction|Square|Trine|Opposition|Sextile)\s+Natal\s+([A-Za-z][A-Za-z\s]+)/i',
@@ -280,21 +485,37 @@ final class HoroscopeLocalizer
             $text
         ) ?? $text;
 
-        // Standalone connector only (avoid eating words like "andando").
-        $text = preg_replace('/\band\b/i', 'y', $text) ?? $text;
-
         return $text;
     }
 
     private function stillLooksEnglish(string $text): bool
     {
+        return $this->hasEnglishResidue($text) && !$this->hasSpanishSignal($text);
+    }
+
+    /** True when English content words remain (even inside mixed ES/EN copy). */
+    private function hasEnglishResidue(string $text): bool
+    {
         $text = trim($text);
         if ($text === '') {
             return false;
         }
-        $hasEn = (bool) preg_match('/\b(the|with|your|today|through|from|and|for|this|that|picks|ruler|momentum)\b/i', $text);
-        $hasEs = (bool) preg_match('/\b(el|la|los|las|con|para|hoy|tu|del|una|que|por)\b/iu', $text);
-        return $hasEn && !$hasEs;
+
+        return (bool) preg_match(
+            '/\b(with the|your ruler|picks up|today\'?s|through a|supportive|shaping|works best|center your|convert momentum|concrete results|resource stewardship|structure and execution|good window|nourishment|if you feel|reduce input|personal update|emotional noise|follow-through|professional direction|week centers|timeline shows|pressure windows|supporting insights)\b/i',
+            $text
+        ) || (bool) preg_match(
+            '/\b(the|with|your|today|through|from|this|that|picks|ruler|momentum|house|shaping|prioritizes|activating|supportive|direction|week|centers|timeline|windows|career|money|health|love|structure|execution|stewardship|openness|reliability|presenting|pitching|confidence|warmth|nourishment|reactive|conversations|tasks|responding)\b/i',
+            $text
+        );
+    }
+
+    private function hasSpanishSignal(string $text): bool
+    {
+        return (bool) preg_match(
+            '/\b(el|la|los|las|con|para|hoy|tu|del|una|que|por|capta|casa|regente|semana|dirección|impulsó|impulso|resultados)\b/iu',
+            $text
+        );
     }
 
     private function themeEs(string $theme): string
@@ -323,28 +544,65 @@ final class HoroscopeLocalizer
     private function keywordMap(): array
     {
         return [
-            'stability' => 'Estabilidad',
-            'intensity' => 'Intensidad',
-            'confidence' => 'Confianza',
-            'clarity' => 'Claridad',
-            'balance' => 'Equilibrio',
-            'growth' => 'Crecimiento',
-            'focus' => 'Enfoque',
-            'creativity' => 'Creatividad',
-            'leadership' => 'Liderazgo',
-            'sensuality' => 'Sensualidad',
-            'practicality' => 'Practicidad',
-            'mystery' => 'Misterio',
-            'transformation' => 'Transformación',
-            'harmony' => 'Armonía',
-            'courage' => 'Coraje',
-            'patience' => 'Paciencia',
-            'intuition' => 'Intuición',
+            // FreeAstroAPI weekly/daily keyword set (deterministic ES; avoid translator leftovers).
+            'adaptability' => 'Adaptabilidad',
+            'adventure' => 'Aventura',
             'ambition' => 'Ambición',
-            'healing' => 'Sanación',
+            'analysis' => 'Análisis',
+            'balance' => 'Equilibrio',
+            'boldness' => 'Audacia',
+            'boundaries' => 'Límites',
+            'clarity' => 'Claridad',
+            'communication' => 'Comunicación',
+            'compassion' => 'Compasión',
+            'confidence' => 'Confianza',
             'connection' => 'Conexión',
-            'sense' => 'Sentido',
+            'courage' => 'Coraje',
+            'creativity' => 'Creatividad',
+            'curiosity' => 'Curiosidad',
+            'detail' => 'Detalle',
+            'discipline' => 'Disciplina',
+            'emotion' => 'Emoción',
+            'energy' => 'Energía',
+            'execution' => 'Ejecución',
+            'focus' => 'Enfoque',
+            'freedom' => 'Libertad',
+            'growth' => 'Crecimiento',
+            'harmony' => 'Armonía',
+            'healing' => 'Sanación',
+            'humanity' => 'Humanidad',
+            'imagination' => 'Imaginación',
+            'initiative' => 'Iniciativa',
+            'innovation' => 'Innovación',
+            'intensity' => 'Intensidad',
+            'intuition' => 'Intuición',
+            'leadership' => 'Liderazgo',
             'meaning' => 'Sentido',
+            'momentum' => 'Impulso',
+            'mystery' => 'Misterio',
+            'nurturing' => 'Crianza',
+            'openness' => 'Apertura',
+            'optimism' => 'Optimismo',
+            'pacing' => 'Ritmo',
+            'patience' => 'Paciencia',
+            'perspective' => 'Perspectiva',
+            'philosophy' => 'Filosofía',
+            'planning' => 'Planificación',
+            'practicality' => 'Practicidad',
+            'presence' => 'Presencia',
+            'realignment' => 'Reajuste',
+            'relationship' => 'Relación',
+            'reliability' => 'Constancia',
+            'responsibility' => 'Responsabilidad',
+            'sense' => 'Sentido',
+            'sensuality' => 'Sensualidad',
+            'service' => 'Servicio',
+            'spirituality' => 'Espiritualidad',
+            'stability' => 'Estabilidad',
+            'stewardship' => 'Administración',
+            'structure' => 'Estructura',
+            'transformation' => 'Transformación',
+            'warmth' => 'Calidez',
         ];
     }
 
