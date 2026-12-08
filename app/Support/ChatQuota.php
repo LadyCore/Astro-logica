@@ -40,9 +40,10 @@ final class ChatQuota
         $visitorId = self::visitorId($fingerprint, $personKey);
         $ledger = self::readLedger($personKey);
 
-        // Paid credits are name-scoped (matches admin “+3 para euge”).
+        // Paid credits are name-scoped (MP webhook + admin emergency + legacy codes).
         $bonus = max(
             (int) ($ledger['bonus'] ?? 0),
+            ChatPaymentStore::bonusForPerson($personKey),
             ChatUnlockStore::bonusForPerson($personKey),
         );
         $limit = self::FREE_QUERIES + max(0, $bonus);
@@ -108,10 +109,19 @@ final class ChatQuota
      */
     public static function syncBonusFromPaidCodes(string $personKey): array
     {
+        return self::syncBonusFromPayments($personKey);
+    }
+
+    /**
+     * Set person-ledger bonus from Mercado Pago credits + legacy redeem codes.
+     */
+    public static function syncBonusFromPayments(string $personKey): array
+    {
         $personKey = self::normalizePersonKey($personKey);
         $ledger = self::readLedger($personKey);
+        $fromPayments = ChatPaymentStore::bonusForPerson($personKey);
         $fromCodes = ChatUnlockStore::bonusForPerson($personKey);
-        $bonus = max(0, (int) ($ledger['bonus'] ?? 0), $fromCodes);
+        $bonus = max(0, (int) ($ledger['bonus'] ?? 0), $fromPayments, $fromCodes);
         $used = max(0, (int) ($ledger['used'] ?? 0));
         self::writeLedger($personKey, $used, $bonus);
 
@@ -124,38 +134,40 @@ final class ChatQuota
      *   enabled:bool,
      *   queries:int,
      *   price_usd:string,
-     *   price_ars:?string,
-     *   alias:string,
-     *   cbu:string,
-     *   holder:string,
-     *   contact_email:string
+     *   price_ars:string,
+     *   currency:string,
+     *   contact_email:string,
+     *   public_key:string
      * }
      */
     public static function packPublicConfig(array $config): array
     {
         $pack = is_array($config['chat_pack'] ?? null) ? $config['chat_pack'] : [];
-        $alias = trim((string) ($pack['bank_alias'] ?? ''));
-        $cbu = trim((string) ($pack['bank_cbu'] ?? ''));
-        $holder = trim((string) ($pack['bank_holder'] ?? ''));
+        $token = trim((string) ($pack['mp_access_token'] ?? ''));
+        $publicKey = trim((string) ($pack['mp_public_key'] ?? ''));
         $email = trim((string) ($pack['contact_email'] ?? 'astro.logica.uge@gmail.com'));
         $queries = max(1, (int) ($pack['queries'] ?? 3));
         $priceUsd = trim((string) ($pack['price_usd'] ?? '1.25'));
-        $priceArsRaw = $pack['price_ars'] ?? null;
-        $priceArs = is_string($priceArsRaw) && trim($priceArsRaw) !== ''
-            ? trim($priceArsRaw)
-            : null;
+        $priceArs = trim((string) ($pack['price_ars'] ?? '1500'));
+        $currency = strtoupper(trim((string) ($pack['currency'] ?? 'ARS')));
+        if ($currency === '') {
+            $currency = 'ARS';
+        }
+        if ($priceArs === '' || !is_numeric($priceArs) || (float) $priceArs <= 0) {
+            $priceArs = '1500';
+        }
 
-        $enabled = $alias !== '' || $cbu !== '';
+        // Happy path requires Mercado Pago access token. Missing → "pago no disponible".
+        $enabled = $token !== '';
 
         return [
             'enabled' => $enabled,
             'queries' => $queries,
             'price_usd' => $priceUsd !== '' ? $priceUsd : '1.25',
             'price_ars' => $priceArs,
-            'alias' => $alias !== '' ? $alias : '—',
-            'cbu' => $cbu !== '' ? $cbu : '—',
-            'holder' => $holder !== '' ? $holder : 'Astro-lógica',
+            'currency' => $currency,
             'contact_email' => $email !== '' ? $email : 'astro.logica.uge@gmail.com',
+            'public_key' => $publicKey,
         ];
     }
 

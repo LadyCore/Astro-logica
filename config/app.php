@@ -55,15 +55,16 @@ return [
 
     'database' => require __DIR__ . '/database.php',
 
-    // Chat pack: bank transfer (no gateway). Secrets stay in .env — never commit real values.
+    // Chat pack: Mercado Pago Checkout Pro. Secrets stay in .env — never commit real values.
     'chat_pack' => [
         'unlock_token' => (string) $env('UNLOCK_TOKEN', ''),
-        'bank_alias' => (string) $env('BANK_ALIAS', ''),
-        'bank_cbu' => (string) $env('BANK_CBU', ''),
-        'bank_holder' => (string) $env('BANK_HOLDER', ''),
+        'mp_access_token' => (string) $env('MP_ACCESS_TOKEN', ''),
+        'mp_public_key' => (string) $env('MP_PUBLIC_KEY', ''),
+        'mp_webhook_secret' => (string) $env('MP_WEBHOOK_SECRET', ''),
         'contact_email' => (string) $env('PACK_CONTACT_EMAIL', 'astro.logica.uge@gmail.com'),
         'price_usd' => (string) $env('PACK_PRICE_USD', '1.25'),
-        'price_ars' => $env('PACK_PRICE_ARS', null),
+        'price_ars' => (string) $env('PACK_PRICE_ARS', '1500'),
+        'currency' => strtoupper((string) $env('PACK_CURRENCY', 'ARS')),
         'queries' => (int) $env('PACK_QUERIES', 3),
     ],
 

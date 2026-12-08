@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * JSON-file redeem codes for bank-transfer chat packs (Hostinger-friendly).
- * Pending codes are created when free queries run out; Euge marks them paid
- * via the admin page /admin/desbloquear.
+ * Legacy JSON-file redeem codes (bank-transfer era).
+ * Kept so emergency admin can still activate old pending codes.
+ * New paid packs use ChatPaymentStore + Mercado Pago webhooks.
  */
 final class ChatUnlockStore
 {

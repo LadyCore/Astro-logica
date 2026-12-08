@@ -32,22 +32,33 @@ FREE_ASTRO_API_KEY=tu_api_key_aqui
 
 Never put the key in browser / `NEXT_PUBLIC_*` / client JS. Docs map: https://www.freeastroapi.com/llms.txt — Cielo del día uses `POST /api/v1/ephemeris/calculate`. Empty key → local mock + **Datos demo · sin API key**.
 
-## Chat pack (bank transfer, no Mercado Pago)
+## Chat pack (Mercado Pago Checkout Pro)
 
-When the free 3 chat queries for a person are used up, the widget shows transfer instructions, contact email, and a short redeem code. The person transfers offline and emails the code. Euge activates packs on a **simple admin page** (token stays in `.env` — never in the buyer chat UI).
+When the free 3 chat queries for a person are used up, the widget offers a **+3 pack** via Mercado Pago. The buyer pays in Checkout Pro; a webhook (and the return URL as backup) credits the same name-scoped paid store. No bank-transfer codes in the buyer UI.
 
 | Variable | Purpose |
 | --- | --- |
-| `UNLOCK_TOKEN` | Long random secret / admin key (never commit the real value) |
-| `BANK_ALIAS` | Alias shown in the chat UI |
-| `BANK_CBU` | CBU/CVU shown in the chat UI |
-| `BANK_HOLDER` | Account holder name |
-| `PACK_CONTACT_EMAIL` | Default `astro.logica.uge@gmail.com` |
+| `MP_ACCESS_TOKEN` | Mercado Pago access token (test or production). Required for checkout. |
+| `MP_PUBLIC_KEY` | Public key (optional; reserved if the front needs it later) |
+| `MP_WEBHOOK_SECRET` | Optional secret to validate `x-signature` on webhooks |
+| `UNLOCK_TOKEN` | Emergency admin key for `/admin/desbloquear` (never commit the real value) |
+| `PACK_CONTACT_EMAIL` | Default `astro.logica.uge@gmail.com` (support copy only) |
 | `PACK_PRICE_USD` | Default `1.25` (label only) |
-| `PACK_PRICE_ARS` | Optional manual ARS amount to display |
-| `PACK_QUERIES` | Queries granted per paid code (default `3`) |
+| `PACK_PRICE_ARS` | Amount charged in Checkout (default `1500`) |
+| `PACK_CURRENCY` | Default `ARS` |
+| `PACK_QUERIES` | Queries granted per paid pack (default `3`) |
 
-**Admin page (Hostinger / production):**
+If `MP_ACCESS_TOKEN` is missing, the chat shows **pago no disponible** instead of crashing.
+
+**Buyer flow:** free quota exhausted → **Pagar con Mercado Pago** → Checkout Pro → return to `/pago/resultado` → webhook / return credits `PACK_QUERIES` for that birth-form name.
+
+**Webhook URL (set in MP dashboard or via Preference `notification_url`):**
+
+```text
+https://TU-DOMINIO/api/mercadopago/webhook
+```
+
+**Emergency admin (only if auto-credit failed):**
 
 ```text
 https://TU-DOMINIO/admin/desbloquear
@@ -55,10 +66,16 @@ https://TU-DOMINIO/admin/desbloquear
 
 1. Open that URL (or `/admin/desbloquear?token=YOUR_UNLOCK_TOKEN` once).
 2. Sign in with `UNLOCK_TOKEN` if asked.
-3. Bookmark the permanent link shown on the page.
-4. Paste the client code → **Activar** → +pack queries.
+3. Type the person name as on the chart → **Activar** → +pack queries.
 
-Legacy `/desbloquear` redirects to `/admin/desbloquear`. Codes/quotas live as JSON under `storage/cache/` (Hostinger-friendly). Pack UI appears only when `BANK_ALIAS` or `BANK_CBU` is set.
+Legacy `/desbloquear` redirects here. Payments/quotas live as JSON under `storage/cache/` (Hostinger-friendly).
+
+### Sandbox test (Mercado Pago)
+
+1. Create a [Mercado Pago test application](https://www.mercadopago.com.ar/developers/panel/app) and copy the **test** Access Token into `MP_ACCESS_TOKEN`.
+2. Set `APP_ENV=local` (uses `sandbox_init_point` when present) and `APP_URL` to a public HTTPS URL (tunnel) so webhooks can reach you.
+3. In the MP panel, point the webhook to `https://TU-TUNEL/api/mercadopago/webhook` (topic Payments).
+4. Exhaust 3 free chat queries → pay with a [test card](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro/additional-info/test-cards) → confirm `/pago/resultado` and that chat remaining increases after refresh.
 
 ## PDF chart reports (natal / solar / transits)
 
