@@ -49,7 +49,10 @@ final class HoroscopeLocalizer
             $data['personal'] = $personal;
         }
 
-        return $data;
+        // Keep the element-lens framing once (panorama / first day); day cards open with day-specific copy.
+        $data = $this->dedupeSkyLensOpeners($data);
+        // Collapse FreeAstroAPI skeleton + rotate openings so Mon≠Sat / Tue≠Thu clones.
+        return $this->diversifyDayCardCopy($data);
     }
 
     /**
@@ -146,6 +149,301 @@ final class HoroscopeLocalizer
         }
 
         return $out;
+    }
+
+    /**
+     * Drop repeated "Con la Luna… capta el cielo… lente de X" openers from day cards.
+     * Keep it once on the weekly panorama, or on the first day if the panorama lacks it.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function dedupeSkyLensOpeners(array $data): array
+    {
+        $pattern = $this->skyLensOpenerPatternEs();
+        $content = is_array($data['content'] ?? null) ? $data['content'] : [];
+        $panorama = trim((string) (
+            $content['weekly_summary']
+            ?? $content['text']
+            ?? $content['overview']
+            ?? ''
+        ));
+        $panoramaHas = $panorama !== '' && (bool) preg_match($pattern, $panorama);
+
+        $dayBuckets = [];
+        if (isset($data['days']) && is_array($data['days'])) {
+            $dayBuckets[] = 'days';
+        }
+        if (isset($data['personal']) && is_array($data['personal']) && isset($data['personal']['days']) && is_array($data['personal']['days'])) {
+            $dayBuckets[] = 'personal.days';
+        }
+
+        foreach ($dayBuckets as $bucket) {
+            $keptOnDay = false;
+            if ($bucket === 'days') {
+                $days = &$data['days'];
+            } else {
+                $days = &$data['personal']['days'];
+            }
+            foreach ($days as $i => $day) {
+                if (!is_array($day) || !isset($day['content']) || !is_array($day['content'])) {
+                    continue;
+                }
+                foreach (['text', 'overview', 'general', 'summary'] as $key) {
+                    if (!isset($day['content'][$key]) || !is_string($day['content'][$key])) {
+                        continue;
+                    }
+                    $text = trim($day['content'][$key]);
+                    if ($text === '' || !preg_match($pattern, $text)) {
+                        continue;
+                    }
+                    if ($panoramaHas || $keptOnDay) {
+                        $stripped = trim((string) (preg_replace($pattern, '', $text) ?? $text));
+                        if ($stripped !== '') {
+                            $day['content'][$key] = $stripped;
+                        }
+                    } else {
+                        $keptOnDay = true;
+                    }
+                }
+                $days[$i] = $day;
+            }
+            unset($days);
+        }
+
+        return $data;
+    }
+
+    private function skyLensOpenerPatternEs(): string
+    {
+        return '/^Con la Luna en\s+[^.]+?\)\s*,\s*[A-Za-záéíóúÁÉÍÓÚüÜñÑ]+\s+capta el cielo del día a través de una lente de\s+(?:tierra|fuego|aire|agua)\.\s*/iu';
+    }
+
+    /**
+     * Rewrite repetitive FreeAstroAPI day skeletons into short, varied Spanish blurbs.
+     * Collapses duplicated method sentences and rotates openings when two days would match.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function diversifyDayCardCopy(array $data): array
+    {
+        $buckets = [];
+        if (isset($data['days']) && is_array($data['days'])) {
+            $buckets[] = 'days';
+        }
+        if (
+            isset($data['personal']) && is_array($data['personal'])
+            && isset($data['personal']['days']) && is_array($data['personal']['days'])
+        ) {
+            $buckets[] = 'personal.days';
+        }
+
+        foreach ($buckets as $bucket) {
+            if ($bucket === 'days') {
+                $days = &$data['days'];
+            } else {
+                $days = &$data['personal']['days'];
+            }
+
+            /** @var array<string, int> $seenFingerprints */
+            $seenFingerprints = [];
+            /** @var array<string, int> $templateOccurrence */
+            $templateOccurrence = [];
+
+            foreach ($days as $i => $day) {
+                if (!is_array($day) || !isset($day['content']) || !is_array($day['content'])) {
+                    continue;
+                }
+                $text = trim((string) ($day['content']['text'] ?? ''));
+                if ($text === '') {
+                    continue;
+                }
+
+                $weekday = (string) ($day['weekday_label'] ?? $day['weekday'] ?? '');
+                $parsed = $this->parseDailySkeletonEs($text);
+                if ($parsed === null) {
+                    // Insight-only lines: still avoid exact clones across the week.
+                    $fp = mb_strtolower($text);
+                    if (isset($seenFingerprints[$fp])) {
+                        $text = $this->nudgeInsightLine($text, $seenFingerprints[$fp], $weekday);
+                    }
+                    $seenFingerprints[mb_strtolower($text)] = ($seenFingerprints[mb_strtolower($text)] ?? 0) + 1;
+                    $day['content']['text'] = $text;
+                    $days[$i] = $day;
+                    continue;
+                }
+
+                $skelKey = $parsed['kind'] . '|' . $parsed['domain'] . '|' . $parsed['method'];
+                $occurrence = $templateOccurrence[$skelKey] ?? 0;
+                $templateOccurrence[$skelKey] = $occurrence + 1;
+                // Mix weekday index so openings vary even across different domains.
+                $variant = $occurrence + (int) $i;
+
+                $rewritten = $this->renderDailySkeletonVariant($parsed, $variant, $weekday, (int) $i);
+                // If another day already used this exact blurb, bump variant.
+                $guard = 0;
+                while (isset($seenFingerprints[mb_strtolower($rewritten)]) && $guard < 6) {
+                    $variant++;
+                    $rewritten = $this->renderDailySkeletonVariant($parsed, $variant, $weekday, (int) $i);
+                    $guard++;
+                }
+                $seenFingerprints[mb_strtolower($rewritten)] = 1;
+                $day['content']['text'] = $rewritten;
+                $days[$i] = $day;
+            }
+            unset($days);
+        }
+
+        return $data;
+    }
+
+    /**
+     * @return array{kind:string,planet:string,house:string,domain:string,method:string,sign:string,priority:string}|null
+     */
+    private function parseDailySkeletonEs(string $text): ?array
+    {
+        $text = trim($text);
+        // Ruler supportive + method + center decisions (often 3 redundant sentences).
+        if (preg_match(
+            '/^Tu regente\s+(\p{L}+)\s+está en una condición de apoyo desde la casa\s+(\d+),\s+marcando la dirección de\s+(\p{L}+)\s+de hoy\.\s*Para\s+(\p{L}+),\s+esto funciona mejor a través de\s+([^.]+)\.\s*Centrá tus decisiones en\s+(\p{L}+)\s+y usá\s+([^.]+)\s+para convertir el impulso en resultados concretos\.?$/iu',
+            $text,
+            $m
+        )) {
+            return [
+                'kind' => 'ruler_support',
+                'planet' => $m[1],
+                'house' => $m[2],
+                'domain' => $m[3],
+                'sign' => $m[4],
+                'method' => trim($m[5]),
+                'priority' => '',
+            ];
+        }
+
+        // Activating house + method + center decisions.
+        if (preg_match(
+            '/^(\p{L}+)\s+activando tu casa\s+(\d+)\s+prioriza\s+(.+?)\.\s*Para\s+(\p{L}+),\s+esto funciona mejor a través de\s+([^.]+)\.\s*Centrá tus decisiones en\s+(\p{L}+)\s+y usá\s+([^.]+)\s+para convertir el impulso en resultados concretos\.?$/iu',
+            $text,
+            $m
+        )) {
+            return [
+                'kind' => 'planet_activate',
+                'planet' => $m[1],
+                'house' => $m[2],
+                'priority' => trim($m[3]),
+                'sign' => $m[4],
+                'method' => trim($m[5]),
+                'domain' => $m[6],
+            ];
+        }
+
+        // Partial skeletons (after opener strip, without the closing center sentence).
+        if (preg_match(
+            '/^Tu regente\s+(\p{L}+)\s+está en una condición de apoyo desde la casa\s+(\d+),\s+marcando la dirección de\s+(\p{L}+)\s+de hoy\.\s*Para\s+(\p{L}+),\s+esto funciona mejor a través de\s+([^.]+)\.?$/iu',
+            $text,
+            $m
+        )) {
+            return [
+                'kind' => 'ruler_support',
+                'planet' => $m[1],
+                'house' => $m[2],
+                'domain' => $m[3],
+                'sign' => $m[4],
+                'method' => trim($m[5]),
+                'priority' => '',
+            ];
+        }
+
+        if (preg_match(
+            '/^(\p{L}+)\s+activando tu casa\s+(\d+)\s+prioriza\s+(.+?)\.\s*Para\s+(\p{L}+),\s+esto funciona mejor a través de\s+([^.]+)\.?$/iu',
+            $text,
+            $m
+        )) {
+            return [
+                'kind' => 'planet_activate',
+                'planet' => $m[1],
+                'house' => $m[2],
+                'priority' => trim($m[3]),
+                'sign' => $m[4],
+                'method' => trim($m[5]),
+                'domain' => '',
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array{kind:string,planet:string,house:string,domain:string,method:string,sign:string,priority:string} $parsed
+     */
+    private function renderDailySkeletonVariant(array $parsed, int $variant, string $weekday, int $dayIndex): string
+    {
+        $planet = $parsed['planet'];
+        $house = $parsed['house'];
+        $domain = $parsed['domain'];
+        $method = $parsed['method'];
+        $sign = $parsed['sign'];
+        $priority = $parsed['priority'];
+        $dayHint = $this->weekdayHintEs($weekday, $dayIndex);
+
+        if ($parsed['kind'] === 'planet_activate') {
+            $variants = [
+                "{$planet} en tu casa {$house} pone el foco en {$priority}. Hoy, priorizá {$method}.",
+                "{$dayHint}pide {$priority} (casa {$house} / {$planet}). Para {$sign}, sostiene con {$method}.",
+                "Casa {$house} activa: {$priority}. {$planet} acompaña si avanzás con {$method}.",
+                "Para {$sign}, el mensaje es claro — {$priority}. Un paso concreto vía {$method}.",
+                "{$priority}: ese es el acento de {$planet} en la casa {$house}. Cerrá el día con {$method}.",
+                "Menos teoría, más vínculo: {$planet} (casa {$house}) favorece {$method} frente a {$priority}.",
+            ];
+            return $variants[$variant % count($variants)];
+        }
+
+        // ruler_support
+        $variants = [
+            "{$planet} desde la casa {$house} marca hoy el eje de {$domain}. Conviene {$method}.",
+            "{$dayHint}el acento está en {$domain}: tu regente {$planet} (casa {$house}) acompaña si avanzás con {$method}.",
+            "Casa {$house} en juego — {$planet} sostiene {$domain}. Elegí un gesto concreto vía {$method}.",
+            "Para {$sign}, {$domain} responde mejor con {$method}. {$planet} desde la casa {$house} da el empujón.",
+            "{$dayHint}ordená {$domain} sin drama. {$planet} en apoyo (casa {$house}) premia {$method}.",
+            "Un solo foco: {$domain}. Usá {$method} y dejá que {$planet} desde la casa {$house} haga de sostén.",
+        ];
+        return $variants[$variant % count($variants)];
+    }
+
+    private function weekdayHintEs(string $weekday, int $dayIndex): string
+    {
+        $key = mb_strtolower(trim($weekday));
+        $map = [
+            'monday' => 'Lunes: ',
+            'lunes' => 'Lunes: ',
+            'tuesday' => 'Martes: ',
+            'martes' => 'Martes: ',
+            'wednesday' => 'Miércoles: ',
+            'miércoles' => 'Miércoles: ',
+            'thursday' => 'Jueves: ',
+            'jueves' => 'Jueves: ',
+            'friday' => 'Viernes: ',
+            'viernes' => 'Viernes: ',
+            'saturday' => 'Sábado: ',
+            'sábado' => 'Sábado: ',
+            'sunday' => 'Domingo: ',
+            'domingo' => 'Domingo: ',
+        ];
+        if (isset($map[$key])) {
+            return $map[$key];
+        }
+        $fallback = ['Hoy ', 'Esta jornada ', 'En el día ', 'Ahora ', 'Para hoy ', 'En esta fecha ', 'Hoy '];
+        return $fallback[$dayIndex % count($fallback)];
+    }
+
+    private function nudgeInsightLine(string $text, int $priorCount, string $weekday): string
+    {
+        $hint = rtrim($this->weekdayHintEs($weekday, $priorCount), ': ');
+        if ($hint !== '' && !str_starts_with($text, $hint)) {
+            return $hint . ' — ' . lcfirst($text);
+        }
+        return $text . ' Tomalo con calma.';
     }
 
     private function weekdayEs(string $weekday): string
@@ -310,6 +608,33 @@ final class HoroscopeLocalizer
             $text
         ) ?? $text;
 
+        // "Venus activating your 7th house prioritizes relational openness and emotional timing."
+        $priorityPhrases = [
+            'relational openness and emotional timing' => 'la apertura relacional y el ritmo emocional',
+            'professional direction' => 'la dirección profesional',
+            'emotional honesty and timing' => 'la honestidad emocional y el ritmo',
+            'clarity and boundaries' => 'la claridad y los límites',
+            'structure and execution' => 'la estructura y la ejecución',
+            'resource stewardship' => 'la administración de recursos',
+            'reliability and follow-through' => 'la constancia y el seguimiento',
+        ];
+        $text = preg_replace_callback(
+            '/\b([A-Za-z]+)\s+activating your\s+(\d+)(?:st|nd|rd|th)\s+house\s+prioritizes\s+([^.]+)\./i',
+            static function (array $m) use ($priorityPhrases): string {
+                $raw = strtolower(trim($m[3]));
+                $priority = $priorityPhrases[$raw] ?? $m[3];
+                foreach ($priorityPhrases as $en => $es) {
+                    $priority = str_ireplace($en, $es, $priority);
+                }
+                $priority = preg_replace('/\band\b/i', 'y', $priority) ?? $priority;
+                if (!str_starts_with(mb_strtolower(trim($priority)), 'la ') && !str_starts_with(mb_strtolower(trim($priority)), 'el ')) {
+                    $priority = 'la ' . ltrim($priority);
+                }
+                return $m[1] . ' activando tu casa ' . $m[2] . ' prioriza ' . $priority . '.';
+            },
+            $text
+        ) ?? $text;
+
         // Insight boilerplate.
         $text = preg_replace(
             '/\bGood window for presenting, pitching, or sharing a personal update with confidence and warmth\./i',
@@ -348,7 +673,12 @@ final class HoroscopeLocalizer
         $text = preg_replace('/\bactivating your\b/i', 'activando tu', $text) ?? $text;
         $text = preg_replace('/\bfrom the\s+(\d+)(?:st|nd|rd|th)\s+house\b/i', 'desde la casa $1', $text) ?? $text;
         $text = preg_replace('/\byour\s+(\d+)(?:st|nd|rd|th)\s+house\b/i', 'tu casa $1', $text) ?? $text;
+        // Any leftover English ordinal house → "casa N" (never leave "7th house").
+        $text = preg_replace('/\b(\d+)(?:st|nd|rd|th)\s+house\b/i', 'casa $1', $text) ?? $text;
         $text = preg_replace('/\bYour ruler\b/i', 'Tu regente', $text) ?? $text;
+        $text = preg_replace('/\brelational openness\b/i', 'apertura relacional', $text) ?? $text;
+        $text = preg_replace('/\bemotional timing\b/i', 'ritmo emocional', $text) ?? $text;
+        $text = preg_replace('/\bemotional honesty\b/i', 'honestidad emocional', $text) ?? $text;
         $text = preg_replace('/\bpicks up\b/i', 'capta', $text) ?? $text;
         $text = preg_replace('/\bthrough a\b/i', 'a través de una', $text) ?? $text;
         $text = preg_replace('/\bthis works best through\b/i', 'esto funciona mejor a través de', $text) ?? $text;
@@ -416,6 +746,9 @@ final class HoroscopeLocalizer
             'Good window for' => 'Buena ventana para',
             'works best through' => 'funciona mejor a través de',
             'convert momentum' => 'convertir el impulso',
+            'relational openness' => 'apertura relacional',
+            'emotional timing' => 'ritmo emocional',
+            'emotional honesty' => 'honestidad emocional',
         ];
 
         // Longer keys first.
@@ -502,10 +835,10 @@ final class HoroscopeLocalizer
         }
 
         return (bool) preg_match(
-            '/\b(with the|your ruler|picks up|today\'?s|through a|supportive|shaping|works best|center your|convert momentum|concrete results|resource stewardship|structure and execution|good window|nourishment|if you feel|reduce input|personal update|emotional noise|follow-through|professional direction|week centers|timeline shows|pressure windows|supporting insights)\b/i',
+            '/\b(with the|your ruler|picks up|today\'?s|through a|supportive|shaping|works best|center your|convert momentum|concrete results|resource stewardship|structure and execution|good window|nourishment|if you feel|reduce input|personal update|emotional noise|follow-through|professional direction|week centers|timeline shows|pressure windows|supporting insights|relational openness|emotional timing|7th house|\d+(?:st|nd|rd|th)\s+house)\b/i',
             $text
         ) || (bool) preg_match(
-            '/\b(the|with|your|today|through|from|this|that|picks|ruler|momentum|house|shaping|prioritizes|activating|supportive|direction|week|centers|timeline|windows|career|money|health|love|structure|execution|stewardship|openness|reliability|presenting|pitching|confidence|warmth|nourishment|reactive|conversations|tasks|responding)\b/i',
+            '/\b(the|with|your|today|through|from|this|that|picks|ruler|momentum|house|shaping|prioritizes|activating|supportive|direction|week|centers|timeline|windows|career|money|health|love|structure|execution|stewardship|openness|reliability|presenting|pitching|confidence|warmth|nourishment|reactive|conversations|tasks|responding|relational|timing)\b/i',
             $text
         );
     }
