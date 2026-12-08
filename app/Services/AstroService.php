@@ -980,12 +980,18 @@ final class AstroService
                 }
             }
 
+            // Day cards: drop the shared element-lens opener (kept on the weekly panorama).
+            $dayText = $this->stripDailySkyLensOpener($text);
+            if ($dayText === '') {
+                $dayText = $text;
+            }
+
             $days[] = [
                 'date' => $date,
                 'weekday' => strtolower($weekday),
                 'scores' => $scores,
                 'content' => [
-                    'text' => $text,
+                    'text' => $dayText,
                     'theme' => (string) ($content['theme'] ?? ''),
                     'love' => (string) ($content['love'] ?? ''),
                     'career' => (string) ($content['career'] ?? ''),
@@ -1572,6 +1578,38 @@ final class AstroService
     private function appTimezone(): string
     {
         return (string) ($this->config['timezone'] ?? 'America/Argentina/Buenos_Aires');
+    }
+
+    /**
+     * Remove the shared FreeAstroAPI element-lens opener from day-card text.
+     * The weekly panorama keeps one full framing sentence; days should open with day-specific copy.
+     */
+    private function stripDailySkyLensOpener(string $text): string
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return $text;
+        }
+
+        $stripped = preg_replace(
+            '/^With the Moon in\s+[A-Za-z]+\s*\([^)]+\)\s*,\s*[A-Za-z]+\s+picks up the day\'?s sky through an?\s+[a-z]+\s+lens\.\s*/i',
+            '',
+            $text
+        );
+        if (is_string($stripped) && trim($stripped) !== '') {
+            return trim($stripped);
+        }
+
+        $strippedEs = preg_replace(
+            '/^Con la Luna en\s+[^.]+?\)\s*,\s*[A-Za-záéíóúÁÉÍÓÚüÜñÑ]+\s+capta el cielo del día a través de una lente de\s+(?:tierra|fuego|aire|agua)\.\s*/iu',
+            '',
+            $text
+        );
+        if (is_string($strippedEs) && trim($strippedEs) !== '') {
+            return trim($strippedEs);
+        }
+
+        return $text;
     }
 
     private function weeklySignCacheSeconds(): int

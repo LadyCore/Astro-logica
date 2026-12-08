@@ -49,7 +49,8 @@ final class HoroscopeLocalizer
             $data['personal'] = $personal;
         }
 
-        return $data;
+        // Keep the element-lens framing once (panorama / first day); day cards open with day-specific copy.
+        return $this->dedupeSkyLensOpeners($data);
     }
 
     /**
@@ -146,6 +147,74 @@ final class HoroscopeLocalizer
         }
 
         return $out;
+    }
+
+    /**
+     * Drop repeated "Con la Luna… capta el cielo… lente de X" openers from day cards.
+     * Keep it once on the weekly panorama, or on the first day if the panorama lacks it.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function dedupeSkyLensOpeners(array $data): array
+    {
+        $pattern = $this->skyLensOpenerPatternEs();
+        $content = is_array($data['content'] ?? null) ? $data['content'] : [];
+        $panorama = trim((string) (
+            $content['weekly_summary']
+            ?? $content['text']
+            ?? $content['overview']
+            ?? ''
+        ));
+        $panoramaHas = $panorama !== '' && (bool) preg_match($pattern, $panorama);
+
+        $dayBuckets = [];
+        if (isset($data['days']) && is_array($data['days'])) {
+            $dayBuckets[] = 'days';
+        }
+        if (isset($data['personal']) && is_array($data['personal']) && isset($data['personal']['days']) && is_array($data['personal']['days'])) {
+            $dayBuckets[] = 'personal.days';
+        }
+
+        foreach ($dayBuckets as $bucket) {
+            $keptOnDay = false;
+            if ($bucket === 'days') {
+                $days = &$data['days'];
+            } else {
+                $days = &$data['personal']['days'];
+            }
+            foreach ($days as $i => $day) {
+                if (!is_array($day) || !isset($day['content']) || !is_array($day['content'])) {
+                    continue;
+                }
+                foreach (['text', 'overview', 'general', 'summary'] as $key) {
+                    if (!isset($day['content'][$key]) || !is_string($day['content'][$key])) {
+                        continue;
+                    }
+                    $text = trim($day['content'][$key]);
+                    if ($text === '' || !preg_match($pattern, $text)) {
+                        continue;
+                    }
+                    if ($panoramaHas || $keptOnDay) {
+                        $stripped = trim((string) (preg_replace($pattern, '', $text) ?? $text));
+                        if ($stripped !== '') {
+                            $day['content'][$key] = $stripped;
+                        }
+                    } else {
+                        $keptOnDay = true;
+                    }
+                }
+                $days[$i] = $day;
+            }
+            unset($days);
+        }
+
+        return $data;
+    }
+
+    private function skyLensOpenerPatternEs(): string
+    {
+        return '/^Con la Luna en\s+[^.]+?\)\s*,\s*[A-Za-záéíóúÁÉÍÓÚüÜñÑ]+\s+capta el cielo del día a través de una lente de\s+(?:tierra|fuego|aire|agua)\.\s*/iu';
     }
 
     private function weekdayEs(string $weekday): string
@@ -310,6 +379,33 @@ final class HoroscopeLocalizer
             $text
         ) ?? $text;
 
+        // "Venus activating your 7th house prioritizes relational openness and emotional timing."
+        $priorityPhrases = [
+            'relational openness and emotional timing' => 'la apertura relacional y el ritmo emocional',
+            'professional direction' => 'la dirección profesional',
+            'emotional honesty and timing' => 'la honestidad emocional y el ritmo',
+            'clarity and boundaries' => 'la claridad y los límites',
+            'structure and execution' => 'la estructura y la ejecución',
+            'resource stewardship' => 'la administración de recursos',
+            'reliability and follow-through' => 'la constancia y el seguimiento',
+        ];
+        $text = preg_replace_callback(
+            '/\b([A-Za-z]+)\s+activating your\s+(\d+)(?:st|nd|rd|th)\s+house\s+prioritizes\s+([^.]+)\./i',
+            static function (array $m) use ($priorityPhrases): string {
+                $raw = strtolower(trim($m[3]));
+                $priority = $priorityPhrases[$raw] ?? $m[3];
+                foreach ($priorityPhrases as $en => $es) {
+                    $priority = str_ireplace($en, $es, $priority);
+                }
+                $priority = preg_replace('/\band\b/i', 'y', $priority) ?? $priority;
+                if (!str_starts_with(mb_strtolower(trim($priority)), 'la ') && !str_starts_with(mb_strtolower(trim($priority)), 'el ')) {
+                    $priority = 'la ' . ltrim($priority);
+                }
+                return $m[1] . ' activando tu casa ' . $m[2] . ' prioriza ' . $priority . '.';
+            },
+            $text
+        ) ?? $text;
+
         // Insight boilerplate.
         $text = preg_replace(
             '/\bGood window for presenting, pitching, or sharing a personal update with confidence and warmth\./i',
@@ -348,7 +444,12 @@ final class HoroscopeLocalizer
         $text = preg_replace('/\bactivating your\b/i', 'activando tu', $text) ?? $text;
         $text = preg_replace('/\bfrom the\s+(\d+)(?:st|nd|rd|th)\s+house\b/i', 'desde la casa $1', $text) ?? $text;
         $text = preg_replace('/\byour\s+(\d+)(?:st|nd|rd|th)\s+house\b/i', 'tu casa $1', $text) ?? $text;
+        // Any leftover English ordinal house → "casa N" (never leave "7th house").
+        $text = preg_replace('/\b(\d+)(?:st|nd|rd|th)\s+house\b/i', 'casa $1', $text) ?? $text;
         $text = preg_replace('/\bYour ruler\b/i', 'Tu regente', $text) ?? $text;
+        $text = preg_replace('/\brelational openness\b/i', 'apertura relacional', $text) ?? $text;
+        $text = preg_replace('/\bemotional timing\b/i', 'ritmo emocional', $text) ?? $text;
+        $text = preg_replace('/\bemotional honesty\b/i', 'honestidad emocional', $text) ?? $text;
         $text = preg_replace('/\bpicks up\b/i', 'capta', $text) ?? $text;
         $text = preg_replace('/\bthrough a\b/i', 'a través de una', $text) ?? $text;
         $text = preg_replace('/\bthis works best through\b/i', 'esto funciona mejor a través de', $text) ?? $text;
@@ -416,6 +517,9 @@ final class HoroscopeLocalizer
             'Good window for' => 'Buena ventana para',
             'works best through' => 'funciona mejor a través de',
             'convert momentum' => 'convertir el impulso',
+            'relational openness' => 'apertura relacional',
+            'emotional timing' => 'ritmo emocional',
+            'emotional honesty' => 'honestidad emocional',
         ];
 
         // Longer keys first.
@@ -502,10 +606,10 @@ final class HoroscopeLocalizer
         }
 
         return (bool) preg_match(
-            '/\b(with the|your ruler|picks up|today\'?s|through a|supportive|shaping|works best|center your|convert momentum|concrete results|resource stewardship|structure and execution|good window|nourishment|if you feel|reduce input|personal update|emotional noise|follow-through|professional direction|week centers|timeline shows|pressure windows|supporting insights)\b/i',
+            '/\b(with the|your ruler|picks up|today\'?s|through a|supportive|shaping|works best|center your|convert momentum|concrete results|resource stewardship|structure and execution|good window|nourishment|if you feel|reduce input|personal update|emotional noise|follow-through|professional direction|week centers|timeline shows|pressure windows|supporting insights|relational openness|emotional timing|7th house|\d+(?:st|nd|rd|th)\s+house)\b/i',
             $text
         ) || (bool) preg_match(
-            '/\b(the|with|your|today|through|from|this|that|picks|ruler|momentum|house|shaping|prioritizes|activating|supportive|direction|week|centers|timeline|windows|career|money|health|love|structure|execution|stewardship|openness|reliability|presenting|pitching|confidence|warmth|nourishment|reactive|conversations|tasks|responding)\b/i',
+            '/\b(the|with|your|today|through|from|this|that|picks|ruler|momentum|house|shaping|prioritizes|activating|supportive|direction|week|centers|timeline|windows|career|money|health|love|structure|execution|stewardship|openness|reliability|presenting|pitching|confidence|warmth|nourishment|reactive|conversations|tasks|responding|relational|timing)\b/i',
             $text
         );
     }
