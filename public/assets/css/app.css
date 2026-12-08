@@ -2563,3 +2563,366 @@ body.page-home #main {
     max-height: 6.5rem;
   }
 }
+
+/* —— Page-level chat notice (pay / rate) —— */
+.astro-notice {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+}
+
+.astro-notice[hidden] {
+  display: none !important;
+}
+
+.astro-notice-backdrop {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 55%),
+    rgba(1, 8, 18, 0.72);
+  backdrop-filter: blur(2px);
+}
+
+.astro-notice-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 1.35rem 1.25rem 1.4rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--gold-line);
+  background:
+    linear-gradient(165deg, color-mix(in srgb, var(--nebula-lift) 94%, transparent), var(--ink) 60%),
+    var(--void);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.48);
+  animation: astro-notice-in 0.28s var(--ease);
+}
+
+@keyframes astro-notice-in {
+  from { transform: translateY(0.65rem) scale(0.97); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.astro-notice-close {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid transparent;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.45rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.astro-notice-close:hover {
+  color: var(--gold-bright);
+  border-color: var(--gold-line);
+}
+
+.astro-notice-panel[hidden] {
+  display: none !important;
+}
+
+.astro-notice-title {
+  margin: 0 1.5rem 0 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 600;
+  color: var(--gold-bright);
+  letter-spacing: 0.02em;
+}
+
+.astro-notice-lead,
+.astro-notice-hint,
+.astro-notice-price {
+  margin: 0.65rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.astro-notice-price {
+  color: var(--cream);
+  font-size: 0.95rem;
+}
+
+.astro-notice-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1rem;
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--gold) 22%, transparent),
+    color-mix(in srgb, var(--void) 40%, transparent)
+  );
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: 0.92rem;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.astro-notice-cta:hover:not(:disabled) {
+  border-color: var(--gold);
+  color: var(--cream);
+}
+
+.astro-notice-cta:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.astro-notice-cta[hidden] {
+  display: none !important;
+}
+
+.astro-notice-cta.is-link {
+  text-align: center;
+}
+
+[data-theme="light"] .astro-notice-dialog {
+  background: linear-gradient(180deg, #f7f1e6, #efe6d4);
+}
+
+[data-theme="light"] .astro-notice-backdrop {
+  background: rgba(40, 28, 12, 0.45);
+}
+
+body.has-astro-notice {
+  overflow: hidden;
+}
+
+/* —— Sobre Astro-lógica —— */
+.sobre-page {
+  width: min(720px, calc(100% - 2rem));
+  margin: 0 auto 4rem;
+  padding: 1.5rem 0 2rem;
+}
+
+.sobre-hero {
+  margin-bottom: 2rem;
+}
+
+.sobre-about,
+.sobre-reviews {
+  padding: 1.35rem 1.4rem 1.55rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+  border-radius: 0.75rem;
+  background:
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--gold) 7%, transparent),
+      color-mix(in srgb, var(--void) 55%, transparent)
+    );
+}
+
+.sobre-reviews {
+  margin-top: 1.35rem;
+}
+
+.sobre-section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 600;
+  color: var(--gold-bright);
+  letter-spacing: 0.02em;
+}
+
+.sobre-about-body,
+.sobre-about-note,
+.sobre-reviews-lead,
+.sobre-reviews-empty {
+  margin: 0.7rem 0 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.sobre-about-note {
+  font-size: 0.9rem;
+  font-style: italic;
+  color: color-mix(in srgb, var(--muted) 88%, var(--gold));
+}
+
+.sobre-flash {
+  margin: 1rem 0 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--gold-line);
+  font-size: 0.9rem;
+}
+
+.sobre-flash.is-ok {
+  color: var(--cream);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+}
+
+.sobre-flash.is-error {
+  color: #e8a090;
+  border-color: color-mix(in srgb, #e8a090 40%, transparent);
+  background: color-mix(in srgb, #e8a090 8%, transparent);
+}
+
+.sobre-review-form {
+  margin-top: 1.15rem;
+  display: grid;
+  gap: 0.95rem;
+}
+
+.sobre-stars-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sobre-stars-fieldset legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sobre-stars {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  gap: 0.15rem;
+}
+
+.sobre-stars input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sobre-stars label {
+  cursor: pointer;
+  font-size: 1.55rem;
+  line-height: 1;
+  color: color-mix(in srgb, var(--gold) 28%, transparent);
+  transition: color 0.15s var(--ease), transform 0.15s var(--ease);
+}
+
+.sobre-stars label:hover,
+.sobre-stars label:hover ~ label,
+.sobre-stars input:checked ~ label {
+  color: var(--gold-bright);
+}
+
+.sobre-stars label:hover {
+  transform: translateY(-1px);
+}
+
+.sobre-field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sobre-field textarea,
+.sobre-field input {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--gold-line);
+  background: color-mix(in srgb, var(--void) 70%, transparent);
+  color: var(--cream);
+  font: inherit;
+  font-size: 0.95rem;
+  letter-spacing: normal;
+  text-transform: none;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.sobre-field textarea:focus,
+.sobre-field input:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 22%, transparent);
+}
+
+.sobre-submit {
+  justify-self: start;
+}
+
+.sobre-review-list {
+  margin-top: 1.5rem;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.sobre-review {
+  padding: 0.95rem 1rem;
+  border-radius: 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
+}
+
+.sobre-review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem 0.85rem;
+}
+
+.sobre-review-stars {
+  color: var(--gold-bright);
+  letter-spacing: 0.08em;
+  font-size: 0.95rem;
+}
+
+.sobre-review-name {
+  font-family: var(--font-display);
+  color: var(--cream);
+  font-size: 1.05rem;
+}
+
+.sobre-review-date {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.sobre-review-text {
+  margin: 0.55rem 0 0;
+  color: var(--cream);
+  line-height: 1.5;
+}
+
+[data-theme="light"] .sobre-about,
+[data-theme="light"] .sobre-reviews {
+  background: color-mix(in srgb, #fff 70%, transparent);
+}
+
+[data-theme="light"] .sobre-review {
+  background: color-mix(in srgb, #fff 80%, transparent);
+}
+
+@media (max-width: 640px) {
+  .sobre-page {
+    width: min(100%, calc(100% - 1.25rem));
+  }
+
+  .sobre-about,
+  .sobre-reviews {
+    padding: 1.1rem 1rem 1.25rem;
+  }
+}

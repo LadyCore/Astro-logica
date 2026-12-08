@@ -12,12 +12,14 @@
 
   const LS_QUOTA = "astro_chat_quota";
   const LS_FP = "astro_chat_fp";
+  const LS_RATE = "astro_chat_rate_invite";
   const COOKIE_QUOTA = "astro_chat_quota";
   const i18n = boot.i18n || {};
   const packCfg = boot.pack && typeof boot.pack === "object" ? boot.pack : null;
   const personKey =
     boot.person_key ||
     normalizePersonKey((boot.profile && boot.profile.name) || "");
+  const sobreUrl = boot.sobre_url || "/sobre";
 
   const openBtn = document.getElementById("astro-chat-open");
   const closeBtn = document.getElementById("astro-chat-close");
@@ -29,20 +31,31 @@
   const messages = document.getElementById("astro-chat-messages");
   const statusEl = document.getElementById("astro-chat-status");
   const quotaEl = document.getElementById("astro-chat-quota");
-  const packEl = document.getElementById("astro-chat-pack");
-  const packTitleEl = document.getElementById("astro-chat-pack-title");
-  const packLeadEl = document.getElementById("astro-chat-pack-lead");
-  const packPriceEl = document.getElementById("astro-chat-pack-price");
-  const packCtaBtn = document.getElementById("astro-chat-pack-cta");
-  const packHintEl = document.getElementById("astro-chat-pack-hint");
+
+  const noticeRoot = document.getElementById("astro-notice-root");
+  const noticeBackdrop = document.getElementById("astro-notice-backdrop");
+  const noticeClose = document.getElementById("astro-notice-close");
+  const noticePay = document.getElementById("astro-notice-pay");
+  const noticeRate = document.getElementById("astro-notice-rate");
+  const noticeTitle = document.getElementById("astro-notice-title");
+  const noticeLead = document.getElementById("astro-notice-lead");
+  const noticePrice = document.getElementById("astro-notice-price");
+  const noticeHint = document.getElementById("astro-notice-hint");
+  const packCtaBtn = document.getElementById("astro-notice-pack-cta");
+  const rateTitleEl = document.getElementById("astro-notice-rate-title");
+  const rateLeadEl = document.getElementById("astro-notice-rate-lead");
+  const rateCtaEl = document.getElementById("astro-notice-rate-cta");
 
   let conversationId = null;
   let busy = false;
   let packLoading = false;
   let packRequested = false;
   let checkoutUrl = null;
+  let noticeMode = null; // "pay" | "rate" | null
+  let freeCap = Math.max(1, Number(boot.free) || 1);
+  let bonus = Math.max(0, Number(boot.bonus) || 0);
   // Server boot is authoritative for paid credits; localStorage may only raise used.
-  let limit = Math.max(1, Number(boot.limit) || 3);
+  let limit = Math.max(1, Number(boot.limit) || freeCap);
   let used = Math.max(0, Number(boot.used) || 0);
   const storedUsed = readStoredUsed(personKey);
   if (storedUsed > used) used = storedUsed;
@@ -114,6 +127,12 @@
 
   function applyQuota(quota) {
     if (!quota || typeof quota !== "object") return;
+    if (typeof quota.free === "number" && quota.free > 0) {
+      freeCap = quota.free;
+    }
+    if (typeof quota.bonus === "number" && quota.bonus >= 0) {
+      bonus = quota.bonus;
+    }
     if (typeof quota.limit === "number" && quota.limit > 0) {
       limit = quota.limit;
     }
@@ -187,49 +206,83 @@
     return out;
   }
 
-  function setPackVisible(visible) {
-    root.classList.toggle("has-pack", !!visible);
-    if (packEl && !visible) packEl.hidden = true;
+  function hadPaidCredits() {
+    return bonus > 0 || used > freeCap;
   }
 
-  function renderPackPanel(pack, url) {
-    if (!packEl) {
-      setPackVisible(false);
-      return;
+  function rateInviteSeen() {
+    try {
+      const raw = localStorage.getItem(LS_RATE);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      return data && data.k === personKey && data.v === 1;
+    } catch (_) {
+      return false;
     }
+  }
+
+  function markRateInviteSeen() {
+    try {
+      localStorage.setItem(LS_RATE, JSON.stringify({ k: personKey, v: 1 }));
+    } catch (_) {}
+  }
+
+  function closeNotice() {
+    if (!noticeRoot) return;
+    noticeRoot.hidden = true;
+    noticeMode = null;
+    if (noticePay) noticePay.hidden = true;
+    if (noticeRate) noticeRate.hidden = true;
+    document.body.classList.remove("has-astro-notice");
+  }
+
+  function openNotice(mode) {
+    if (!noticeRoot) return;
+    noticeMode = mode;
+    noticeRoot.hidden = false;
+    document.body.classList.add("has-astro-notice");
+    if (noticePay) noticePay.hidden = mode !== "pay";
+    if (noticeRate) noticeRate.hidden = mode !== "rate";
+  }
+
+  function renderPayNotice(pack, url) {
     const queries = (pack && pack.queries) || 3;
     const enabled = !!(pack && pack.enabled);
     const contact = (pack && pack.contact_email) || "astro.logica.uge@gmail.com";
 
-    if (packTitleEl) {
-      packTitleEl.textContent = fillTemplate(i18n.pack_title || "", {
+    if (noticeTitle) {
+      noticeTitle.textContent = fillTemplate(i18n.pack_title || "", {
         count: queries,
       });
     }
 
     if (!enabled) {
-      if (packLeadEl) {
-        packLeadEl.textContent = i18n.pack_unavailable || "";
+      if (noticeLead) {
+        noticeLead.textContent =
+          (i18n.limit || "") +
+          " " +
+          (i18n.pack_unavailable || "");
       }
-      if (packPriceEl) packPriceEl.textContent = "";
+      if (noticePrice) noticePrice.textContent = "";
       if (packCtaBtn) packCtaBtn.hidden = true;
-      if (packHintEl) {
-        packHintEl.textContent = fillTemplate(i18n.pack_support || "", {
+      if (noticeHint) {
+        noticeHint.textContent = fillTemplate(i18n.pack_support || "", {
           email: contact,
         });
       }
-      packEl.hidden = false;
-      setPackVisible(true);
+      openNotice("pay");
       return;
     }
 
-    if (packLeadEl) {
-      packLeadEl.textContent = fillTemplate(i18n.pack_lead || "", {
+    if (noticeLead) {
+      const limitLine = i18n.limit || "";
+      const packLead = fillTemplate(i18n.pack_lead || "", {
         count: queries,
         usd: (pack && pack.price_usd) || "1.25",
       });
+      noticeLead.textContent = [limitLine, packLead].filter(Boolean).join(" ");
     }
-    if (packPriceEl) {
+    if (noticePrice) {
       const ars = (pack && pack.price_ars) || "";
       const currency = (pack && pack.currency) || "ARS";
       const usd = (pack && pack.price_usd) || "1.25";
@@ -238,50 +291,67 @@
         currency: currency,
       });
       const usdLine = fillTemplate(i18n.pack_amount_usd || "", { usd: usd });
-      packPriceEl.textContent = [amountLine, usdLine].filter(Boolean).join(" · ");
+      noticePrice.textContent = [amountLine, usdLine].filter(Boolean).join(" · ");
     }
     if (packCtaBtn) {
       packCtaBtn.hidden = false;
       packCtaBtn.disabled = packLoading;
       packCtaBtn.textContent = i18n.pack_cta || "Pagar con Mercado Pago";
     }
-    if (packHintEl) {
-      packHintEl.textContent = fillTemplate(i18n.pack_hint || "", {
+    if (noticeHint) {
+      noticeHint.textContent = fillTemplate(i18n.pack_hint || "", {
         email: contact,
       });
     }
     checkoutUrl = url || checkoutUrl || null;
-    packEl.hidden = false;
-    setPackVisible(true);
+    openNotice("pay");
+  }
+
+  function renderRateNotice() {
+    if (rateTitleEl) {
+      rateTitleEl.textContent = i18n.rate_title || "";
+    }
+    if (rateLeadEl) {
+      const paidLine = i18n.limit_paid || "";
+      const invite = i18n.rate_lead || "";
+      rateLeadEl.textContent = [paidLine, invite].filter(Boolean).join(" ");
+    }
+    if (rateCtaEl) {
+      rateCtaEl.textContent = i18n.rate_cta || "";
+      rateCtaEl.setAttribute("href", sobreUrl);
+    }
+    markRateInviteSeen();
+    openNotice("rate");
   }
 
   async function ensurePackCheckout() {
     if (remaining() > 0) {
-      setPackVisible(false);
-      showStatus("", "");
+      if (noticeMode === "pay") closeNotice();
       return null;
     }
     if (checkoutUrl) {
-      renderPackPanel(boot.pack || packCfg, checkoutUrl);
+      renderPayNotice(boot.pack || packCfg, checkoutUrl);
       return checkoutUrl;
     }
     // Always show panel (enabled checkout or clear "no disponible").
     if (!packCfg || !packCfg.enabled) {
-      renderPackPanel(packCfg || { enabled: false, queries: 3 }, null);
+      renderPayNotice(packCfg || { enabled: false, queries: 3 }, null);
       return null;
     }
     if (!boot.pack_endpoint) {
-      renderPackPanel({ enabled: false, queries: 3 }, null);
+      renderPayNotice({ enabled: false, queries: 3 }, null);
       return null;
     }
     if (packLoading || packRequested) {
-      renderPackPanel(boot.pack || packCfg, checkoutUrl);
+      renderPayNotice(boot.pack || packCfg, checkoutUrl);
       return checkoutUrl;
     }
     packLoading = true;
     packRequested = true;
-    renderPackPanel(packCfg, null);
-    showStatus(i18n.pack_loading || "", "loading");
+    renderPayNotice(packCfg, null);
+    if (noticeLead) {
+      noticeLead.textContent = i18n.pack_loading || noticeLead.textContent;
+    }
     try {
       const res = await fetch(boot.pack_endpoint, {
         method: "POST",
@@ -301,8 +371,7 @@
       if (remaining() > 0 || data.limited === false) {
         checkoutUrl = null;
         packRequested = false;
-        setPackVisible(false);
-        showStatus("", "");
+        closeNotice();
         syncQuotaUi();
         return null;
       }
@@ -310,32 +379,49 @@
       if (!res.ok || data.error) {
         packRequested = false;
         if (data.code === "pack_not_configured") {
-          renderPackPanel(
+          renderPayNotice(
             Object.assign({}, boot.pack || packCfg || {}, { enabled: false }),
             null
           );
-          showStatus(data.message || i18n.pack_unavailable || "", "error");
           return null;
         }
-        showStatus(data.message || i18n.pack_error || "", "error");
-        renderPackPanel(boot.pack || packCfg, null);
+        renderPayNotice(boot.pack || packCfg, null);
+        if (noticeHint) {
+          noticeHint.textContent = data.message || i18n.pack_error || "";
+        }
         return null;
       }
 
       checkoutUrl = data.checkout_url || null;
-      renderPackPanel(data.pack || packCfg, checkoutUrl);
-      showStatus(i18n.limit || "", "error");
+      renderPayNotice(data.pack || packCfg, checkoutUrl);
       return checkoutUrl;
     } catch (_) {
       packRequested = false;
-      showStatus(i18n.pack_error || "", "error");
-      renderPackPanel(boot.pack || packCfg, null);
+      renderPayNotice(boot.pack || packCfg, null);
+      if (noticeHint) {
+        noticeHint.textContent = i18n.pack_error || "";
+      }
       return null;
     } finally {
       packLoading = false;
       if (packCtaBtn) packCtaBtn.disabled = false;
       syncQuotaUi(true);
     }
+  }
+
+  function showLimitNotice(opts) {
+    const options = opts || {};
+    const afterPaid = !!options.afterPaid || (hadPaidCredits() && remaining() <= 0);
+    if (afterPaid) {
+      if (!rateInviteSeen() || options.forceRate) {
+        renderRateNotice();
+        return;
+      }
+      // Already invited once this person — fall back to pay pack if they want more.
+      ensurePackCheckout();
+      return;
+    }
+    ensurePackCheckout();
   }
 
   function syncQuotaUi(fromPackFetch) {
@@ -347,28 +433,25 @@
     const blocked = left <= 0;
     if (input) input.disabled = blocked || busy;
     if (sendBtn) sendBtn.disabled = blocked || busy;
-    if (blocked) {
-      showStatus(i18n.limit || "", "error");
-      if (!fromPackFetch) {
-        ensurePackCheckout();
-      }
-    } else {
+    if (!blocked) {
       checkoutUrl = null;
       packRequested = false;
-      setPackVisible(false);
-      // Clear stale limit banner when credits are available again.
-      if (statusEl && statusEl.classList.contains("is-error")) {
-        const txt = statusEl.textContent || "";
-        if (!txt || txt === (i18n.limit || "") || txt === (i18n.pack_loading || "")) {
-          showStatus("", "");
-        }
-      }
+      if (noticeMode === "pay") closeNotice();
+    } else if (!fromPackFetch && !busy && noticeMode === null) {
+      // Do not auto-spam the modal on every sync; open when user hits limit mid-flow.
     }
   }
 
   function showStatus(text, kind) {
     if (!statusEl) return;
     if (!text) {
+      statusEl.hidden = true;
+      statusEl.textContent = "";
+      statusEl.className = "astro-chat-status";
+      return;
+    }
+    // Limit / pay copy belongs in the page popup — keep chat status for loading/errors only.
+    if (kind === "error" && (text === (i18n.limit || "") || text === (i18n.limit_paid || ""))) {
       statusEl.hidden = true;
       statusEl.textContent = "";
       statusEl.className = "astro-chat-status";
@@ -439,10 +522,19 @@
   closeBtn && closeBtn.addEventListener("click", () => setOpen(false));
   backdrop && backdrop.addEventListener("click", () => setOpen(false));
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && root.classList.contains("is-open")) {
-      setOpen(false);
+    if (e.key === "Escape") {
+      if (noticeRoot && !noticeRoot.hidden) {
+        closeNotice();
+        return;
+      }
+      if (root.classList.contains("is-open")) {
+        setOpen(false);
+      }
     }
   });
+
+  noticeClose && noticeClose.addEventListener("click", () => closeNotice());
+  noticeBackdrop && noticeBackdrop.addEventListener("click", () => closeNotice());
 
   packCtaBtn &&
     packCtaBtn.addEventListener("click", async () => {
@@ -461,7 +553,7 @@
       e.preventDefault();
       if (busy) return;
       if (remaining() <= 0) {
-        showStatus(i18n.limit || "", "error");
+        showLimitNotice({ afterPaid: hadPaidCredits() });
         syncQuotaUi();
         return;
       }
@@ -469,6 +561,8 @@
       const message = (input.value || "").trim();
       if (!message) return;
 
+      const usedBefore = used;
+      const bonusBefore = bonus;
       busy = true;
       syncQuotaUi();
       appendMessage("user", message);
@@ -509,8 +603,10 @@
             if (data.quota) applyQuota(data.quota);
             else persistUsed(limit);
             if (data.pack) boot.pack = data.pack;
-            showStatus(data.message || i18n.limit || "", "error");
-            await ensurePackCheckout();
+            showLimitNotice({
+              afterPaid: hadPaidCredits(),
+              forceRate: bonusBefore > 0 || usedBefore >= freeCap,
+            });
           } else {
             showStatus(data.message || i18n.error || "", "error");
           }
@@ -527,6 +623,13 @@
         }
         appendMessage("assistant", data.reply || "");
         showStatus("", "");
+
+        if (remaining() <= 0) {
+          // Free exhausted → pay popup. Paid pack exhausted → rating invite.
+          const finishedPaid =
+            bonusBefore > 0 || usedBefore >= freeCap || hadPaidCredits();
+          showLimitNotice({ afterPaid: finishedPaid, forceRate: finishedPaid && bonusBefore > 0 });
+        }
       } catch (_) {
         showStatus(i18n.error || "", "error");
       } finally {

@@ -13,7 +13,7 @@ namespace App\Support;
  */
 final class ChatQuota
 {
-    public const FREE_QUERIES = 3;
+    public const FREE_QUERIES = 1;
 
     /** @deprecated Use FREE_QUERIES */
     public const MAX_QUERIES = self::FREE_QUERIES;

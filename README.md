@@ -34,7 +34,7 @@ Never put the key in browser / `NEXT_PUBLIC_*` / client JS. Docs map: https://ww
 
 ## Chat pack (Mercado Pago Checkout Pro)
 
-When the free 3 chat queries for a person are used up, the widget offers a **+3 pack** via Mercado Pago. The buyer pays in Checkout Pro; a webhook (and the return URL as backup) credits the same name-scoped paid store. No bank-transfer codes in the buyer UI.
+When the **1 free** chat query for a person is used up, a dismissible page popup offers a **+3 pack** via Mercado Pago (not buried in the chat transcript). The buyer pays in Checkout Pro; a webhook (and the return URL as backup) credits the same name-scoped paid store. After the paid pack is exhausted, another popup invites a review on **Sobre Astro-lógica**. No bank-transfer codes in the buyer UI.
 
 | Variable | Purpose |
 | --- | --- |
@@ -68,14 +68,14 @@ https://TU-DOMINIO/admin/desbloquear
 2. Sign in with `UNLOCK_TOKEN` if asked.
 3. Type the person name as on the chart → **Activar** → +pack queries.
 
-Legacy `/desbloquear` redirects here. Payments/quotas live as JSON under `storage/cache/` (Hostinger-friendly).
+Legacy `/desbloquear` redirects here. Payments/quotas live as JSON under `storage/cache/` (Hostinger-friendly). Public reviews for `/sobre` persist under `storage/cache/reviews/` (also Hostinger-friendly; keep that directory writable).
 
 ### Sandbox test (Mercado Pago)
 
 1. Create a [Mercado Pago test application](https://www.mercadopago.com.ar/developers/panel/app) and copy the **test** Access Token into `MP_ACCESS_TOKEN`.
 2. Set `APP_ENV=local` (uses `sandbox_init_point` when present) and `APP_URL` to a public HTTPS URL (tunnel) so webhooks can reach you.
 3. In the MP panel, point the webhook to `https://TU-TUNEL/api/mercadopago/webhook` (topic Payments).
-4. Exhaust 3 free chat queries → pay with a [test card](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro/additional-info/test-cards) → confirm `/pago/resultado` and that chat remaining increases after refresh.
+4. Exhaust the 1 free chat query → pay with a [test card](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro/additional-info/test-cards) → confirm `/pago/resultado` and that chat remaining increases after refresh.
 
 ## PDF chart reports (natal / solar / transits)
 
