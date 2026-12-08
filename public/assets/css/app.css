@@ -2982,20 +2982,21 @@ body.has-astro-notice {
   place-items: center;
   width: 6.25rem;
   height: 6.25rem;
+  overflow: hidden;
   border-radius: 50%;
   border: 1px solid var(--gold-line);
   color: var(--gold-bright);
-  background:
-    radial-gradient(circle at 35% 30%, rgba(201, 164, 106, 0.18), transparent 55%),
-    rgba(0, 0, 0, 0.22);
+  background: rgba(4, 14, 29, 0.85);
   box-shadow: inset 0 0 24px rgba(201, 164, 106, 0.08);
   animation: chinese-art-glow 5.5s ease-in-out infinite;
 }
 
-.chinese-animal-frame svg {
-  width: 78%;
-  height: 78%;
+.chinese-animal-img {
+  width: 100%;
+  height: 100%;
   display: block;
+  object-fit: cover;
+  object-position: center;
 }
 
 .chinese-animal-art--result .chinese-animal-frame {
