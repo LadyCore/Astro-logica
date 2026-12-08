@@ -152,7 +152,7 @@ return [
     'chat.loading' => 'Consultando el cielo…',
     'chat.error' => 'No pudimos obtener una respuesta. Probá de nuevo en un momento.',
     'chat.limit' => 'Usaste tu consulta gratis para esta persona. Podés sumar más con Mercado Pago.',
-    'chat.limit_paid' => 'Usaste las consultas de tu pack. Gracias por acompañarnos en el cielo.',
+    'chat.limit_paid' => 'Usaste las consultas de tu pack. Gracias por compartir la magia.',
     'chat.remaining' => 'Consultas restantes: :count',
     'chat.notice.close' => 'Cerrar',
     'chat.rate.title' => '¿Cómo fue tu experiencia?',

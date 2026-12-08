@@ -44,7 +44,7 @@ When the **1 free** chat query for a person is used up, a dismissible page popup
 | `UNLOCK_TOKEN` | Emergency admin key for `/admin/desbloquear` (never commit the real value) |
 | `PACK_CONTACT_EMAIL` | Default `astro.logica.uge@gmail.com` (support copy only) |
 | `PACK_PRICE_USD` | Default `1.25` (label only) |
-| `PACK_PRICE_ARS` | Amount charged in Checkout (default `1500`) |
+| `PACK_PRICE_ARS` | Amount charged in Checkout (default `2050`) |
 | `PACK_CURRENCY` | Default `ARS` |
 | `PACK_QUERIES` | Queries granted per paid pack (default `3`) |
 
