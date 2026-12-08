@@ -263,18 +263,28 @@ final class HoroscopeLocalizer
                 $weekday = (string) ($day['weekday_label'] ?? $day['weekday'] ?? '');
                 $parsed = $this->parseDailySkeletonEs($text);
                 if ($parsed === null) {
-                    // Insight-only lines: still avoid exact clones across the week.
-                    $fp = mb_strtolower($text);
-                    if (isset($seenFingerprints[$fp])) {
-                        $text = $this->nudgeInsightLine($text, $seenFingerprints[$fp], $weekday);
+                    // Insight-only lines: translate residual EN themes, then avoid near-clones.
+                    $text = $this->themeLexiconEs($text);
+                    $coreFp = $this->insightCoreFingerprint($text);
+                    $occurrence = $templateOccurrence['insight|' . $coreFp] ?? 0;
+                    if ($occurrence > 0 || isset($seenFingerprints[$coreFp])) {
+                        $text = $this->diversifyInsightLine(
+                            $text,
+                            max($occurrence, $seenFingerprints[$coreFp] ?? 0),
+                            $weekday,
+                            (int) $i
+                        );
                     }
-                    $seenFingerprints[mb_strtolower($text)] = ($seenFingerprints[mb_strtolower($text)] ?? 0) + 1;
+                    $templateOccurrence['insight|' . $coreFp] = $occurrence + 1;
+                    $seenFingerprints[$this->insightCoreFingerprint($text)] = ($seenFingerprints[$this->insightCoreFingerprint($text)] ?? 0) + 1;
+                    $seenFingerprints[mb_strtolower($text)] = 1;
                     $day['content']['text'] = $text;
                     $days[$i] = $day;
                     continue;
                 }
 
-                $skelKey = $parsed['kind'] . '|' . $parsed['domain'] . '|' . $parsed['method'];
+                $parsed = $this->localizeSkeletonFields($parsed);
+                $skelKey = $parsed['kind'] . '|' . $parsed['domain'] . '|' . $parsed['method'] . '|' . $parsed['priority'];
                 $occurrence = $templateOccurrence[$skelKey] ?? 0;
                 $templateOccurrence[$skelKey] = $occurrence + 1;
                 // Mix weekday index so openings vary even across different domains.
@@ -304,6 +314,8 @@ final class HoroscopeLocalizer
     private function parseDailySkeletonEs(string $text): ?array
     {
         $text = trim($text);
+        // Opener may still sit on the first day after dedupe; ignore it for skeleton matching.
+        $text = trim((string) (preg_replace($this->skyLensOpenerPatternEs(), '', $text) ?? $text));
         // Ruler supportive + method + center decisions (often 3 redundant sentences).
         if (preg_match(
             '/^Tu regente\s+(\p{L}+)\s+está en una condición de apoyo desde la casa\s+(\d+),\s+marcando la dirección de\s+(\p{L}+)\s+de hoy\.\s*Para\s+(\p{L}+),\s+esto funciona mejor a través de\s+([^.]+)\.\s*Centrá tus decisiones en\s+(\p{L}+)\s+y usá\s+([^.]+)\s+para convertir el impulso en resultados concretos\.?$/iu',
@@ -376,6 +388,21 @@ final class HoroscopeLocalizer
 
     /**
      * @param array{kind:string,planet:string,house:string,domain:string,method:string,sign:string,priority:string} $parsed
+     * @return array{kind:string,planet:string,house:string,domain:string,method:string,sign:string,priority:string}
+     */
+    private function localizeSkeletonFields(array $parsed): array
+    {
+        $parsed['planet'] = $this->planetEs($parsed['planet']);
+        $parsed['domain'] = $this->themeLexiconEs($parsed['domain']);
+        $parsed['method'] = $this->themeLexiconEs($parsed['method']);
+        $parsed['priority'] = $this->themeLexiconEs($parsed['priority']);
+        $parsed['sign'] = $this->themeLexiconEs($parsed['sign']);
+
+        return $parsed;
+    }
+
+    /**
+     * @param array{kind:string,planet:string,house:string,domain:string,method:string,sign:string,priority:string} $parsed
      */
     private function renderDailySkeletonVariant(array $parsed, int $variant, string $weekday, int $dayIndex): string
     {
@@ -390,13 +417,13 @@ final class HoroscopeLocalizer
         if ($parsed['kind'] === 'planet_activate') {
             $variants = [
                 "{$planet} en tu casa {$house} pone el foco en {$priority}. Hoy, priorizá {$method}.",
-                "{$dayHint}pide {$priority} (casa {$house} / {$planet}). Para {$sign}, sostiene con {$method}.",
+                "{$dayHint}el cielo pide {$priority} (casa {$house} / {$planet}). Para {$sign}, sostené con {$method}.",
                 "Casa {$house} activa: {$priority}. {$planet} acompaña si avanzás con {$method}.",
                 "Para {$sign}, el mensaje es claro — {$priority}. Un paso concreto vía {$method}.",
                 "{$priority}: ese es el acento de {$planet} en la casa {$house}. Cerrá el día con {$method}.",
                 "Menos teoría, más vínculo: {$planet} (casa {$house}) favorece {$method} frente a {$priority}.",
             ];
-            return $variants[$variant % count($variants)];
+            return $this->sentenceCaseEs($variants[$variant % count($variants)]);
         }
 
         // ruler_support
@@ -408,7 +435,19 @@ final class HoroscopeLocalizer
             "{$dayHint}ordená {$domain} sin drama. {$planet} en apoyo (casa {$house}) premia {$method}.",
             "Un solo foco: {$domain}. Usá {$method} y dejá que {$planet} desde la casa {$house} haga de sostén.",
         ];
-        return $variants[$variant % count($variants)];
+        return $this->sentenceCaseEs($variants[$variant % count($variants)]);
+    }
+
+    private function sentenceCaseEs(string $text): string
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return $text;
+        }
+        $first = mb_substr($text, 0, 1);
+        $rest = mb_substr($text, 1);
+
+        return mb_strtoupper($first) . $rest;
     }
 
     private function weekdayHintEs(string $weekday, int $dayIndex): string
@@ -437,13 +476,66 @@ final class HoroscopeLocalizer
         return $fallback[$dayIndex % count($fallback)];
     }
 
-    private function nudgeInsightLine(string $text, int $priorCount, string $weekday): string
+    private function insightCoreFingerprint(string $text): string
     {
-        $hint = rtrim($this->weekdayHintEs($weekday, $priorCount), ': ');
-        if ($hint !== '' && !str_starts_with($text, $hint)) {
+        $core = trim($text);
+        $core = preg_replace(
+            '/^(Lunes|Martes|Miércoles|Miercoles|Jueves|Viernes|Sábado|Sabado|Domingo|Hoy|Esta jornada|En el día|Ahora|Para hoy|En esta fecha)\s*[:—\-]\s*/iu',
+            '',
+            $core
+        ) ?? $core;
+
+        return mb_strtolower(trim($core));
+    }
+
+    private function diversifyInsightLine(string $text, int $priorCount, string $weekday, int $dayIndex): string
+    {
+        $core = $this->insightCoreFingerprint($text);
+        $variantsByNeedle = [
+            'buena ventana para presentar' => [
+                'Buena ventana para presentar, proponer o compartir una novedad personal con confianza y calidez.',
+                'Si tenés algo para mostrar, este es un buen momento: presentá o compartí con calidez.',
+                'Hoy favorece sacar a la luz una novedad personal — con confianza, sin forzar.',
+                'Conviene proponer o compartir un avance propio: el tono cálido abre puertas.',
+            ],
+            'si te sentís reactivo' => [
+                'Si te sentís reactivo/a, reducí estímulos: menos conversaciones, tareas más simples y una pausa corta antes de responder.',
+                'Bajá la intensidad: menos inputs, tareas más simples y una pausa breve antes de contestar.',
+                'Cuando sube la reactividad, simplificá el día y tomá aire antes de responder.',
+                'Priorizá calma operativa: menos charlas, menos ruido y un reset corto.',
+            ],
+            'nutrición, descanso' => [
+                'Nutrición, descanso y un poco de juego estabilizan la motivación y bajan el ruido emocional.',
+                'Cuerpo primero: comer bien, descansar y sumar un toque de juego para sostener el ánimo.',
+                'Hoy el cuidado básico (comida, descanso, ocio liviano) ordena la motivación.',
+                'Estabilizá el día con pausas reales: nutrición, descanso y un gesto lúdico.',
+            ],
+            'elegí una acción' => [
+                'Elegí una acción que refleje tus prioridades reales, no la urgencia del momento.',
+                'Un solo gesto alineado a lo importante alcanza: dejá lo urgente en segundo plano.',
+                'Hoy gana la prioridad consciente: una acción clara vale más que muchas apuradas.',
+                'Ordená el día eligiendo qué sí importa — y soltá lo que solo apura.',
+            ],
+        ];
+
+        foreach ($variantsByNeedle as $needle => $variants) {
+            if (str_contains($core, $needle)) {
+                return $variants[$priorCount % count($variants)];
+            }
+        }
+
+        $hint = rtrim($this->weekdayHintEs($weekday, $dayIndex), ': ');
+        $altClosings = [
+            ' Tomalo con calma.',
+            ' Un paso a la vez alcanza.',
+            ' Priorizá lo esencial.',
+            ' Sin apuro, con foco.',
+        ];
+        if ($hint !== '' && !str_starts_with(mb_strtolower($text), mb_strtolower($hint))) {
             return $hint . ' — ' . lcfirst($text);
         }
-        return $text . ' Tomalo con calma.';
+
+        return rtrim($text, ". \t") . $altClosings[$priorCount % count($altClosings)];
     }
 
     private function weekdayEs(string $weekday): string
@@ -492,7 +584,8 @@ final class HoroscopeLocalizer
             $polished = preg_replace('/\band\b/i', 'y', $polished) ?? $polished;
         }
 
-        return $polished;
+        // Always run the theme lexicon so planet/theme leftovers never survive Spanglish.
+        return $this->themeLexiconEs($polished);
     }
 
     /**
@@ -532,16 +625,7 @@ final class HoroscopeLocalizer
             'finances' => 'finanzas',
             'relationships' => 'vínculos',
         ];
-        $methods = [
-            'structure and execution' => 'estructura y ejecución',
-            'resource stewardship' => 'administración de recursos',
-            'openness and emotional honesty' => 'apertura y honestidad emocional',
-            'reliability and follow-through' => 'constancia y seguimiento',
-            'patience and pacing' => 'paciencia y ritmo',
-            'clarity and boundaries' => 'claridad y límites',
-            'warmth and presence' => 'calidez y presencia',
-            'discipline and planning' => 'disciplina y planificación',
-        ];
+        $methods = $this->methodPhraseMap();
 
         // Daily-sign template: "With the Moon in X (Phase), Sign picks up the day's sky through a Y lens."
         $text = preg_replace_callback(
@@ -561,10 +645,10 @@ final class HoroscopeLocalizer
         // "Your ruler Venus … shaping today's career direction."
         $text = preg_replace_callback(
             '/\bYour ruler\s+([A-Za-z]+)\s+is in a supportive condition from the\s+(\d+)(?:st|nd|rd|th)\s+house,\s+shaping today\'?s\s+([a-z]+)\s+direction\./i',
-            static function (array $m) use ($domains): string {
+            function (array $m) use ($domains): string {
                 $domain = $domains[strtolower($m[3])] ?? strtolower($m[3]);
-                return 'Tu regente ' . $m[1] . ' está en una condición de apoyo desde la casa ' . $m[2]
-                    . ', marcando la dirección de ' . $domain . ' de hoy.';
+                return 'Tu regente ' . $this->planetEs($m[1]) . ' está en una condición de apoyo desde la casa ' . $m[2]
+                    . ', marcando la dirección de ' . $this->themeLexiconEs($domain) . ' de hoy.';
             },
             $text
         ) ?? $text;
@@ -572,14 +656,14 @@ final class HoroscopeLocalizer
         // "For Taurus, this works best through structure and execution."
         $text = preg_replace_callback(
             '/\bFor\s+([A-Za-z]+),\s+this works best through\s+([^.]+)\./i',
-            static function (array $m) use ($signs, $methods): string {
+            function (array $m) use ($signs, $methods): string {
                 $sign = $signs[strtolower($m[1])] ?? $m[1];
                 $raw = strtolower(trim($m[2]));
                 $method = $methods[$raw] ?? $m[2];
                 foreach ($methods as $en => $es) {
                     $method = str_ireplace($en, $es, $method);
                 }
-                $method = preg_replace('/\band\b/i', 'y', $method) ?? $method;
+                $method = $this->themeLexiconEs($method);
                 return 'Para ' . $sign . ', esto funciona mejor a través de ' . $method . '.';
             },
             $text
@@ -588,15 +672,15 @@ final class HoroscopeLocalizer
         // "Center your decisions on career and use structure and execution to convert momentum into concrete results."
         $text = preg_replace_callback(
             '/\bCenter your decisions on\s+([a-z]+)\s+and use\s+(.+?)\s+to convert momentum into concrete results\./i',
-            static function (array $m) use ($domains, $methods): string {
+            function (array $m) use ($domains, $methods): string {
                 $domain = $domains[strtolower($m[1])] ?? strtolower($m[1]);
                 $raw = strtolower(trim($m[2]));
                 $method = $methods[$raw] ?? $m[2];
                 foreach ($methods as $en => $es) {
                     $method = str_ireplace($en, $es, $method);
                 }
-                $method = preg_replace('/\band\b/i', 'y', $method) ?? $method;
-                return 'Centrá tus decisiones en ' . $domain . ' y usá ' . $method
+                $method = $this->themeLexiconEs($method);
+                return 'Centrá tus decisiones en ' . $this->themeLexiconEs($domain) . ' y usá ' . $method
                     . ' para convertir el impulso en resultados concretos.';
             },
             $text
@@ -607,30 +691,34 @@ final class HoroscopeLocalizer
             'Júpiter activando tu casa $1 prioriza la dirección profesional.',
             $text
         ) ?? $text;
+        $text = preg_replace(
+            '/\bMars activating your\s+(\d+)(?:st|nd|rd|th)\s+house prioritizes routine, rest, and energy regulation\./i',
+            'Marte activando tu casa $1 prioriza la rutina, el descanso y la regulación de la energía.',
+            $text
+        ) ?? $text;
 
         // "Venus activating your 7th house prioritizes relational openness and emotional timing."
-        $priorityPhrases = [
-            'relational openness and emotional timing' => 'la apertura relacional y el ritmo emocional',
-            'professional direction' => 'la dirección profesional',
-            'emotional honesty and timing' => 'la honestidad emocional y el ritmo',
-            'clarity and boundaries' => 'la claridad y los límites',
-            'structure and execution' => 'la estructura y la ejecución',
-            'resource stewardship' => 'la administración de recursos',
-            'reliability and follow-through' => 'la constancia y el seguimiento',
-        ];
+        // Also covers health themes like "routine, rest, and energy regulation".
+        $priorityPhrases = $this->priorityPhraseMap();
         $text = preg_replace_callback(
             '/\b([A-Za-z]+)\s+activating your\s+(\d+)(?:st|nd|rd|th)\s+house\s+prioritizes\s+([^.]+)\./i',
-            static function (array $m) use ($priorityPhrases): string {
+            function (array $m) use ($priorityPhrases): string {
                 $raw = strtolower(trim($m[3]));
                 $priority = $priorityPhrases[$raw] ?? $m[3];
                 foreach ($priorityPhrases as $en => $es) {
                     $priority = str_ireplace($en, $es, $priority);
                 }
-                $priority = preg_replace('/\band\b/i', 'y', $priority) ?? $priority;
-                if (!str_starts_with(mb_strtolower(trim($priority)), 'la ') && !str_starts_with(mb_strtolower(trim($priority)), 'el ')) {
+                $priority = $this->themeLexiconEs($priority);
+                $priorityTrim = mb_strtolower(trim($priority));
+                if (
+                    !str_starts_with($priorityTrim, 'la ')
+                    && !str_starts_with($priorityTrim, 'el ')
+                    && !str_starts_with($priorityTrim, 'las ')
+                    && !str_starts_with($priorityTrim, 'los ')
+                ) {
                     $priority = 'la ' . ltrim($priority);
                 }
-                return $m[1] . ' activando tu casa ' . $m[2] . ' prioriza ' . $priority . '.';
+                return $this->planetEs($m[1]) . ' activando tu casa ' . $m[2] . ' prioriza ' . $priority . '.';
             },
             $text
         ) ?? $text;
@@ -651,6 +739,12 @@ final class HoroscopeLocalizer
             'Si te sentís reactivo/a, reducí estímulos: menos conversaciones, tareas más simples y una pausa corta antes de responder.',
             $text
         ) ?? $text;
+        $text = preg_replace(
+            '/\bChoose a meaningful action that reflects your priorities;\s*emotional momentum supports follow-through\./i',
+            'Elegí una acción significativa que refleje tus prioridades; el impulso emocional respalda el seguimiento.',
+            $text
+        ) ?? $text;
+        $text = preg_replace('/\bElige una acción significativa\b/u', 'Elegí una acción significativa', $text) ?? $text;
 
         $text = preg_replace(
             '/\bpicks up the day\'?s sky through an?\s+([a-z]+)\s+lens/i',
@@ -818,7 +912,237 @@ final class HoroscopeLocalizer
             $text
         ) ?? $text;
 
+        // Final lexicon pass: planets + FreeAstroAPI theme keywords that slip into Spanglish.
+        return $this->themeLexiconEs($text);
+    }
+
+    /**
+     * Deterministic EN→ES for planets and API theme fragments inside mixed copy.
+     */
+    private function themeLexiconEs(string $text): string
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return $text;
+        }
+
+        $phrases = $this->themePhraseMap();
+        uksort($phrases, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+        foreach ($phrases as $en => $es) {
+            $text = str_ireplace($en, $es, $text);
+        }
+
+        foreach ($this->planetNameMap() as $en => $es) {
+            $text = preg_replace('/\b' . preg_quote($en, '/') . '\b/iu', $es, $text) ?? $text;
+        }
+
+        // Word-level leftovers common in health/career theme lists.
+        $words = [
+            'routines' => 'rutinas',
+            'routine' => 'rutina',
+            'rest' => 'descanso',
+            'energy' => 'energía',
+            'regulation' => 'regulación',
+            'stewardship' => 'administración',
+            'execution' => 'ejecución',
+            'structure' => 'estructura',
+            'boundaries' => 'límites',
+            'boundary' => 'límite',
+            'pacing' => 'ritmo',
+            'follow-through' => 'seguimiento',
+            'openness' => 'apertura',
+            'reliability' => 'constancia',
+            'presence' => 'presencia',
+            'warmth' => 'calidez',
+            'clarity' => 'claridad',
+            'discipline' => 'disciplina',
+            'planning' => 'planificación',
+            'momentum' => 'impulso',
+            'nourishment' => 'nutrición',
+            'recovery' => 'recuperación',
+            'renewal' => 'renovación',
+            'movement' => 'movimiento',
+            'sleep' => 'sueño',
+            'timing' => 'ritmo',
+            'direction' => 'dirección',
+            'professional' => 'profesional',
+            'relational' => 'relacional',
+            'emotional' => 'emocional',
+            'honesty' => 'honestidad',
+            'patience' => 'paciencia',
+            'health' => 'salud',
+            'career' => 'carrera',
+            'money' => 'dinero',
+            'love' => 'amor',
+            'work' => 'trabajo',
+            'finances' => 'finanzas',
+            'relationships' => 'vínculos',
+        ];
+        uksort($words, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+        foreach ($words as $en => $es) {
+            $text = preg_replace('/\b' . preg_quote($en, '/') . '\b/iu', $es, $text) ?? $text;
+        }
+
+        $text = preg_replace('/\band\b/i', 'y', $text) ?? $text;
+        // Cleanup double articles after lexicon swaps.
+        $text = preg_replace('/\bla\s+la\b/iu', 'la', $text) ?? $text;
+        $text = preg_replace('/\bel\s+el\b/iu', 'el', $text) ?? $text;
+        $text = preg_replace('/\by\s+y\b/iu', 'y', $text) ?? $text;
+
         return $text;
+    }
+
+    private function planetEs(string $planet): string
+    {
+        $key = strtolower(trim($planet));
+        $map = $this->planetNameMap();
+
+        return $map[$key] ?? $planet;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function planetNameMap(): array
+    {
+        return [
+            'sun' => 'Sol',
+            'moon' => 'Luna',
+            'mercury' => 'Mercurio',
+            'venus' => 'Venus',
+            'mars' => 'Marte',
+            'jupiter' => 'Júpiter',
+            'saturn' => 'Saturno',
+            'uranus' => 'Urano',
+            'neptune' => 'Neptuno',
+            'pluto' => 'Plutón',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function methodPhraseMap(): array
+    {
+        return [
+            'structure and execution' => 'estructura y ejecución',
+            'resource stewardship' => 'administración de recursos',
+            'openness and emotional honesty' => 'apertura y honestidad emocional',
+            'reliability and follow-through' => 'constancia y seguimiento',
+            'patience and pacing' => 'paciencia y ritmo',
+            'clarity and boundaries' => 'claridad y límites',
+            'warmth and presence' => 'calidez y presencia',
+            'discipline and planning' => 'disciplina y planificación',
+            'active routines' => 'rutinas activas',
+            'active routine' => 'rutina activa',
+            'healthy routines' => 'rutinas saludables',
+            'daily routines' => 'rutinas diarias',
+            'self-care routines' => 'rutinas de autocuidado',
+            'steady pacing' => 'ritmo constante',
+            'mindful pacing' => 'ritmo consciente',
+            'patient pacing' => 'ritmo paciente',
+            'clear communication' => 'comunicación clara',
+            'honest conversation' => 'conversación honesta',
+            'collaborative effort' => 'esfuerzo colaborativo',
+            'strategic planning' => 'planificación estratégica',
+            'focused effort' => 'esfuerzo enfocado',
+            'consistent follow-through' => 'seguimiento constante',
+            'creative expression' => 'expresión creativa',
+            'financial clarity' => 'claridad financiera',
+            'relational care' => 'cuidado relacional',
+            'practical care' => 'cuidado práctico',
+            'boundary setting' => 'establecimiento de límites',
+            'soft boundaries' => 'límites suaves',
+            'firm boundaries' => 'límites firmes',
+            'grounded action' => 'acción con pies en la tierra',
+            'body awareness' => 'conciencia corporal',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function priorityPhraseMap(): array
+    {
+        return [
+            'routine, rest, and energy regulation' => 'la rutina, el descanso y la regulación de la energía',
+            'routine, rest, y energy regulation' => 'la rutina, el descanso y la regulación de la energía',
+            'relational openness and emotional timing' => 'la apertura relacional y el ritmo emocional',
+            'professional direction' => 'la dirección profesional',
+            'emotional honesty and timing' => 'la honestidad emocional y el ritmo',
+            'clarity and boundaries' => 'la claridad y los límites',
+            'structure and execution' => 'la estructura y la ejecución',
+            'resource stewardship' => 'la administración de recursos',
+            'reliability and follow-through' => 'la constancia y el seguimiento',
+            'rest and recovery' => 'el descanso y la recuperación',
+            'nourishment and rest' => 'la nutrición y el descanso',
+            'sleep and rest' => 'el sueño y el descanso',
+            'movement and rest' => 'el movimiento y el descanso',
+            'rest and renewal' => 'el descanso y la renovación',
+            'energy regulation' => 'la regulación de la energía',
+            'emotional regulation' => 'la regulación emocional',
+            'stress regulation' => 'la regulación del estrés',
+            'daily rhythm' => 'el ritmo diario',
+            'body care' => 'el cuidado del cuerpo',
+            'self care' => 'el autocuidado',
+            'self-care' => 'el autocuidado',
+        ];
+    }
+
+    /**
+     * Multi-word FreeAstroAPI theme fragments (longer keys applied first by callers).
+     *
+     * @return array<string, string>
+     */
+    private function themePhraseMap(): array
+    {
+        return array_merge($this->priorityPhraseMap(), $this->methodPhraseMap(), [
+            'routine, rest, and energy regulation' => 'rutina, descanso y regulación de la energía',
+            'routine, rest, y energy regulation' => 'rutina, descanso y regulación de la energía',
+            'energy regulation' => 'regulación de la energía',
+            'emotional regulation' => 'regulación emocional',
+            'stress regulation' => 'regulación del estrés',
+            'active routines' => 'rutinas activas',
+            'active routine' => 'rutina activa',
+            'healthy routines' => 'rutinas saludables',
+            'daily routines' => 'rutinas diarias',
+            'self-care routines' => 'rutinas de autocuidado',
+            'rest and recovery' => 'descanso y recuperación',
+            'nourishment and rest' => 'nutrición y descanso',
+            'sleep and rest' => 'sueño y descanso',
+            'movement and rest' => 'movimiento y descanso',
+            'rest and renewal' => 'descanso y renovación',
+            'body awareness' => 'conciencia corporal',
+            'steady pacing' => 'ritmo constante',
+            'mindful pacing' => 'ritmo consciente',
+            'patient pacing' => 'ritmo paciente',
+            'practical care' => 'cuidado práctico',
+            'relational care' => 'cuidado relacional',
+            'clear communication' => 'comunicación clara',
+            'honest conversation' => 'conversación honesta',
+            'collaborative effort' => 'esfuerzo colaborativo',
+            'strategic planning' => 'planificación estratégica',
+            'focused effort' => 'esfuerzo enfocado',
+            'consistent follow-through' => 'seguimiento constante',
+            'creative expression' => 'expresión creativa',
+            'financial clarity' => 'claridad financiera',
+            'boundary setting' => 'establecimiento de límites',
+            'soft boundaries' => 'límites suaves',
+            'firm boundaries' => 'límites firmes',
+            'grounded action' => 'acción con pies en la tierra',
+            'professional direction' => 'dirección profesional',
+            'relational openness' => 'apertura relacional',
+            'emotional timing' => 'ritmo emocional',
+            'emotional honesty' => 'honestidad emocional',
+            'resource stewardship' => 'administración de recursos',
+            'structure and execution' => 'estructura y ejecución',
+            'openness and emotional honesty' => 'apertura y honestidad emocional',
+            'reliability and follow-through' => 'constancia y seguimiento',
+            'patience and pacing' => 'paciencia y ritmo',
+            'clarity and boundaries' => 'claridad y límites',
+            'warmth and presence' => 'calidez y presencia',
+            'discipline and planning' => 'disciplina y planificación',
+        ]);
     }
 
     private function stillLooksEnglish(string $text): bool
@@ -835,10 +1159,10 @@ final class HoroscopeLocalizer
         }
 
         return (bool) preg_match(
-            '/\b(with the|your ruler|picks up|today\'?s|through a|supportive|shaping|works best|center your|convert momentum|concrete results|resource stewardship|structure and execution|good window|nourishment|if you feel|reduce input|personal update|emotional noise|follow-through|professional direction|week centers|timeline shows|pressure windows|supporting insights|relational openness|emotional timing|7th house|\d+(?:st|nd|rd|th)\s+house)\b/i',
+            '/\b(with the|your ruler|picks up|today\'?s|through a|supportive|shaping|works best|center your|convert momentum|concrete results|resource stewardship|structure and execution|good window|nourishment|if you feel|reduce input|personal update|emotional noise|follow-through|professional direction|week centers|timeline shows|pressure windows|supporting insights|relational openness|emotional timing|energy regulation|active routines|active routine|7th house|\d+(?:st|nd|rd|th)\s+house)\b/i',
             $text
         ) || (bool) preg_match(
-            '/\b(the|with|your|today|through|from|this|that|picks|ruler|momentum|house|shaping|prioritizes|activating|supportive|direction|week|centers|timeline|windows|career|money|health|love|structure|execution|stewardship|openness|reliability|presenting|pitching|confidence|warmth|nourishment|reactive|conversations|tasks|responding|relational|timing)\b/i',
+            '/\b(the|with|your|today|through|from|this|that|picks|ruler|momentum|house|shaping|prioritizes|activating|supportive|direction|week|centers|timeline|windows|career|money|health|love|structure|execution|stewardship|openness|reliability|presenting|pitching|confidence|warmth|nourishment|reactive|conversations|tasks|responding|relational|timing|routine|routines|rest|regulation|mars|jupiter|saturn|mercury|uranus|neptune|pluto)\b/i',
             $text
         );
     }
@@ -936,6 +1260,16 @@ final class HoroscopeLocalizer
             'structure' => 'Estructura',
             'transformation' => 'Transformación',
             'warmth' => 'Calidez',
+            'routine' => 'Rutina',
+            'routines' => 'Rutinas',
+            'rest' => 'Descanso',
+            'regulation' => 'Regulación',
+            'energy regulation' => 'Regulación de la energía',
+            'active routines' => 'Rutinas activas',
+            'recovery' => 'Recuperación',
+            'renewal' => 'Renovación',
+            'movement' => 'Movimiento',
+            'sleep' => 'Sueño',
         ];
     }
 
