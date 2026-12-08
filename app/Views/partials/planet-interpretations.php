@@ -12,6 +12,7 @@ $secondaryBodies = $secondaryBodies ?? [];
 $lang = $lang ?? 'es';
 $t = $t ?? static fn (string $key, array $replace = []): string => $key;
 $sectionTitle = $sectionTitle ?? $t('interp.default_title');
+$interpLead = $interpLeadOverride ?? $t('interp.lead');
 
 if ($primaryBodies === [] && $secondaryBodies === []) {
     return;
@@ -57,7 +58,7 @@ $renderCard = static function (\App\Models\PlanetPosition $body) use ($lang, $ou
 <section class="chart-interp" aria-label="<?= htmlspecialchars($sectionTitle, ENT_QUOTES, 'UTF-8') ?>">
   <header class="chart-interp-head">
     <h2><?= htmlspecialchars($sectionTitle, ENT_QUOTES, 'UTF-8') ?></h2>
-    <p><?= htmlspecialchars($t('interp.lead'), ENT_QUOTES, 'UTF-8') ?></p>
+    <p><?= htmlspecialchars($interpLead, ENT_QUOTES, 'UTF-8') ?></p>
   </header>
 
   <div class="planet-grid planet-grid-primary" aria-label="<?= htmlspecialchars($t('interp.primary'), ENT_QUOTES, 'UTF-8') ?>">

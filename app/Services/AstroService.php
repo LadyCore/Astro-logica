@@ -453,6 +453,194 @@ final class AstroService
     }
 
     /**
+     * Synastry bi-wheel SVG — FreeAstroAPI /api/v1/natal/chart/synastry
+     *
+     * @param array<string, mixed> $personA
+     * @param array<string, mixed> $personB
+     */
+    public function getSynastryChartSvg(
+        array $personA,
+        array $personB,
+        string $themePreset = 'ivory-ink',
+    ): ?string {
+        if (!$this->hasApiKey()) {
+            return null;
+        }
+
+        $a = $this->normalizeNatalPayload($personA);
+        $b = $this->normalizeNatalPayload($personB);
+        $preset = $this->normalizeThemePreset($themePreset);
+        $api = $this->config['astro_api'] ?? [];
+        $cacheKey = 'synastry-' . md5(json_encode([$a, $b, $preset], JSON_THROW_ON_ERROR)) . '.svg';
+        $cached = $this->readChartCache($cacheKey);
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        $path = (string) ($api['synastry_svg_path'] ?? '/api/v1/natal/chart/synastry');
+        $render = $this->svgRenderOptions($preset);
+        $display = $this->defaultDisplaySettings();
+        $chartConfig = $this->chartConfigForPreset($preset);
+        $payload = [
+            'person_a' => array_merge($a, $render, [
+                'show_metadata' => false,
+                'display_settings' => $display,
+                'chart_config' => $chartConfig,
+            ]),
+            'person_b' => array_merge($b, [
+                'display_settings' => $display,
+            ]),
+            'show_inter_aspects' => true,
+            'show_a_aspects' => false,
+            'show_b_aspects' => false,
+            'show_person_b_houses' => (bool) ($b['time_known'] ?? true),
+            'show_person_b_angles' => (bool) ($b['time_known'] ?? true),
+        ];
+
+        return $this->fetchChartSvg($path, $payload, $cacheKey, 'synastry chart SVG');
+    }
+
+    /**
+     * Composite midpoint wheel SVG — FreeAstroAPI /api/v1/natal/chart/composite
+     *
+     * @param array<string, mixed> $personA
+     * @param array<string, mixed> $personB
+     */
+    public function getCompositeChartSvg(
+        array $personA,
+        array $personB,
+        string $themePreset = 'ivory-ink',
+    ): ?string {
+        if (!$this->hasApiKey()) {
+            return null;
+        }
+
+        $a = $this->normalizeNatalPayload($personA);
+        $b = $this->normalizeNatalPayload($personB);
+        $preset = $this->normalizeThemePreset($themePreset);
+        $api = $this->config['astro_api'] ?? [];
+        $cacheKey = 'composite-' . md5(json_encode([$a, $b, $preset], JSON_THROW_ON_ERROR)) . '.svg';
+        $cached = $this->readChartCache($cacheKey);
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        $path = (string) ($api['composite_svg_path'] ?? '/api/v1/natal/chart/composite');
+        $render = $this->svgRenderOptions($preset);
+        $display = $this->defaultDisplaySettings();
+        $chartConfig = $this->chartConfigForPreset($preset);
+        $payload = [
+            'person_a' => array_merge($a, $render, [
+                'show_metadata' => false,
+                'display_settings' => $display,
+                'chart_config' => $chartConfig,
+            ]),
+            'person_b' => array_merge($b, [
+                'display_settings' => $display,
+            ]),
+            'show_aspects' => true,
+        ];
+
+        return $this->fetchChartSvg($path, $payload, $cacheKey, 'composite chart SVG');
+    }
+
+    /**
+     * Western synastry JSON — FreeAstroAPI /api/v2/western/synastry
+     *
+     * @param array<string, mixed> $personA
+     * @param array<string, mixed> $personB
+     * @return array<string, mixed>
+     */
+    public function getSynastryData(array $personA, array $personB): array
+    {
+        if (!$this->hasApiKey()) {
+            return ['error' => true, 'message' => 'Falta configurar la clave del cielo en vivo.'];
+        }
+
+        $a = $this->normalizeNatalPayload($personA);
+        $b = $this->normalizeNatalPayload($personB);
+        $api = $this->config['astro_api'] ?? [];
+        $path = (string) ($api['synastry_path'] ?? '/api/v2/western/synastry');
+        // Skip heavy overlay branch for the public brief UI (saves payload + latency).
+        if (!str_contains($path, '?')) {
+            $path .= '?overlays=false';
+        }
+
+        $payload = [
+            'person_a' => $a,
+            'person_b' => $b,
+            'settings' => [
+                'zodiac' => 'tropical',
+                'house_system' => 'placidus',
+                'aspect_set' => 'major',
+                'bodies' => [
+                    'sun', 'moon', 'mercury', 'venus', 'mars',
+                    'jupiter', 'saturn', 'uranus', 'neptune', 'pluto', 'asc',
+                ],
+                'include' => [
+                    'natal_snapshots' => true,
+                    'aspects' => true,
+                    'house_overlays' => false,
+                    'scores' => true,
+                    'archetype' => true,
+                    'text' => false,
+                ],
+            ],
+        ];
+
+        return $this->request($path, $payload);
+    }
+
+    /**
+     * Composite midpoint positions from two natal calculates (no public composite JSON endpoint).
+     *
+     * @param array<string, mixed> $personA
+     * @param array<string, mixed> $personB
+     * @return array{
+     *   error?: bool,
+     *   message?: string,
+     *   person_a?: array<string, mixed>,
+     *   person_b?: array<string, mixed>,
+     *   source?: string
+     * }
+     */
+    public function getCompositeNatalPair(array $personA, array $personB): array
+    {
+        if (!$this->hasApiKey()) {
+            return ['error' => true, 'message' => 'Falta configurar la clave del cielo en vivo.'];
+        }
+
+        $natalA = $this->getNatalChartRaw($personA);
+        if (!empty($natalA['error'])) {
+            return [
+                'error' => true,
+                'message' => is_string($natalA['message'] ?? null)
+                    ? (string) $natalA['message']
+                    : 'No se pudo calcular la carta de la persona A.',
+            ];
+        }
+
+        // Soft rate-limit between two natal calculates.
+        usleep(1_100_000);
+
+        $natalB = $this->getNatalChartRaw($personB);
+        if (!empty($natalB['error'])) {
+            return [
+                'error' => true,
+                'message' => is_string($natalB['message'] ?? null)
+                    ? (string) $natalB['message']
+                    : 'No se pudo calcular la carta de la persona B.',
+            ];
+        }
+
+        return [
+            'person_a' => $natalA,
+            'person_b' => $natalB,
+            'source' => 'natal_midpoints',
+        ];
+    }
+
+    /**
      * Solar Return JSON (planets/houses) — /api/v1/western/solar/calculate
      *
      * @param array<string, mixed> $birthData

@@ -99,6 +99,8 @@ $langSwitchUrl = static function (string $code) use ($lang): string {
           <a href="/carta-astral" class="nav-dropdown-item<?= ($activeCard ?? '') === 'carta-astral' ? ' is-active' : '' ?>" role="menuitem"><?= htmlspecialchars($t('nav.carta_astral'), ENT_QUOTES, 'UTF-8') ?></a>
           <a href="/revolucion-solar" class="nav-dropdown-item<?= ($activeCard ?? '') === 'revolucion-solar' ? ' is-active' : '' ?>" role="menuitem"><?= htmlspecialchars($t('nav.revolucion_solar'), ENT_QUOTES, 'UTF-8') ?></a>
           <a href="/transitos" class="nav-dropdown-item<?= ($activeCard ?? '') === 'transitos' ? ' is-active' : '' ?>" role="menuitem"><?= htmlspecialchars($t('nav.transitos'), ENT_QUOTES, 'UTF-8') ?></a>
+          <a href="/sinastria" class="nav-dropdown-item<?= ($activeCard ?? '') === 'sinastria' ? ' is-active' : '' ?>" role="menuitem"><?= htmlspecialchars($t('nav.sinastria'), ENT_QUOTES, 'UTF-8') ?></a>
+          <a href="/carta-compuesta" class="nav-dropdown-item<?= ($activeCard ?? '') === 'carta-compuesta' ? ' is-active' : '' ?>" role="menuitem"><?= htmlspecialchars($t('nav.carta_compuesta'), ENT_QUOTES, 'UTF-8') ?></a>
         </div>
       </div>
 

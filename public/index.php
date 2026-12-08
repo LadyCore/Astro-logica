@@ -28,6 +28,12 @@ $routes = [
     'POST /transitos' => [\App\Controllers\TransitController::class, 'index'],
     'POST /transitos/pdf' => [\App\Controllers\TransitController::class, 'pdf'],
 
+    'GET /sinastria' => [\App\Controllers\SynastryController::class, 'index'],
+    'POST /sinastria' => [\App\Controllers\SynastryController::class, 'index'],
+
+    'GET /carta-compuesta' => [\App\Controllers\CompositeController::class, 'index'],
+    'POST /carta-compuesta' => [\App\Controllers\CompositeController::class, 'index'],
+
     'GET /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
     'POST /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
 
