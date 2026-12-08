@@ -33,10 +33,14 @@ $routes = [
 
     // Hosted AI Chat proxy (key stays server-side)
     'POST /api/chat' => [\App\Controllers\ChatController::class, 'ask'],
-    // Bank-transfer pack: issue / reuse redeem code when free queries are exhausted
+    // Mercado Pago pack: create Checkout Pro preference when free queries are exhausted
     'POST /api/chat/pack' => [\App\Controllers\ChatController::class, 'pack'],
     'POST /api/chat/quota' => [\App\Controllers\ChatController::class, 'quota'],
-    // Admin unlock page for Euge (UNLOCK_TOKEN). Legacy /desbloquear redirects here.
+    // Mercado Pago webhook + buyer return page
+    'POST /api/mercadopago/webhook' => [\App\Controllers\MercadoPagoController::class, 'webhook'],
+    'GET /api/mercadopago/webhook' => [\App\Controllers\MercadoPagoController::class, 'webhook'],
+    'GET /pago/resultado' => [\App\Controllers\MercadoPagoController::class, 'result'],
+    // Emergency admin unlock (UNLOCK_TOKEN). Legacy /desbloquear redirects here.
     'GET /admin/desbloquear' => [\App\Controllers\UnlockController::class, 'admin'],
     'POST /admin/desbloquear' => [\App\Controllers\UnlockController::class, 'admin'],
     'GET /desbloquear' => [\App\Controllers\UnlockController::class, 'redirectLegacy'],

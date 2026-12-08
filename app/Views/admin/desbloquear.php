@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin page: Activar pack de consultas (Euge only).
+ * Admin page: Activar pack de consultas (Euge only — emergency fallback).
  *
  * @var bool $adminAuthed
  * @var string $adminStatus
@@ -53,10 +53,17 @@ $messageClass = match ($status) {
   <?php else: ?>
     <?php if ($detail !== null): ?>
       <dl class="unlock-meta">
-        <div>
-          <dt><?= htmlspecialchars($t('admin.unlock.meta_code'), ENT_QUOTES, 'UTF-8') ?></dt>
-          <dd><code><?= htmlspecialchars((string) ($detail['code'] ?? ''), ENT_QUOTES, 'UTF-8') ?></code></dd>
-        </div>
+        <?php if (!empty($detail['payment_id'])): ?>
+          <div>
+            <dt><?= htmlspecialchars($t('admin.unlock.meta_payment'), ENT_QUOTES, 'UTF-8') ?></dt>
+            <dd><code><?= htmlspecialchars((string) $detail['payment_id'], ENT_QUOTES, 'UTF-8') ?></code></dd>
+          </div>
+        <?php elseif (!empty($detail['code'])): ?>
+          <div>
+            <dt><?= htmlspecialchars($t('admin.unlock.meta_code'), ENT_QUOTES, 'UTF-8') ?></dt>
+            <dd><code><?= htmlspecialchars((string) $detail['code'], ENT_QUOTES, 'UTF-8') ?></code></dd>
+          </div>
+        <?php endif; ?>
         <div>
           <dt><?= htmlspecialchars($t('admin.unlock.meta_person'), ENT_QUOTES, 'UTF-8') ?></dt>
           <dd><?= htmlspecialchars((string) ($detail['person_key'] ?? 'anon'), ENT_QUOTES, 'UTF-8') ?></dd>
@@ -71,14 +78,14 @@ $messageClass = match ($status) {
 
     <form class="unlock-form admin-unlock-activate" method="post" action="/admin/desbloquear">
       <input type="hidden" name="action" value="activate">
-      <label class="unlock-form-label" for="admin-unlock-codigo"><?= htmlspecialchars($t('admin.unlock.form_label'), ENT_QUOTES, 'UTF-8') ?></label>
+      <label class="unlock-form-label" for="admin-unlock-persona"><?= htmlspecialchars($t('admin.unlock.form_label'), ENT_QUOTES, 'UTF-8') ?></label>
       <div class="unlock-form-row">
         <input
           type="text"
-          id="admin-unlock-codigo"
-          name="codigo"
+          id="admin-unlock-persona"
+          name="persona"
           class="unlock-form-input"
-          maxlength="12"
+          maxlength="80"
           autocomplete="off"
           spellcheck="false"
           required
@@ -87,6 +94,7 @@ $messageClass = match ($status) {
         >
         <button type="submit" class="unlock-form-submit"><?= htmlspecialchars($t('admin.unlock.form_submit'), ENT_QUOTES, 'UTF-8') ?></button>
       </div>
+      <p class="unlock-hint"><?= htmlspecialchars($t('admin.unlock.form_hint'), ENT_QUOTES, 'UTF-8') ?></p>
     </form>
 
     <?php if ($bookmark !== ''): ?>

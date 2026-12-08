@@ -127,18 +127,14 @@ $i18nPayload = [
     'welcome' => $t($welcomeKey),
     'pack_title' => $t('chat.pack.title'),
     'pack_lead' => $t('chat.pack.lead'),
-    'pack_amount_ars' => $t('chat.pack.amount_ars'),
+    'pack_amount' => $t('chat.pack.amount'),
     'pack_amount_usd' => $t('chat.pack.amount_usd'),
-    'pack_holder' => $t('chat.pack.holder'),
-    'pack_alias' => $t('chat.pack.alias'),
-    'pack_cbu' => $t('chat.pack.cbu'),
-    'pack_email' => $t('chat.pack.email'),
-    'pack_code_label' => $t('chat.pack.code_label'),
-    'pack_code_hint' => $t('chat.pack.code_hint'),
+    'pack_cta' => $t('chat.pack.cta'),
+    'pack_hint' => $t('chat.pack.hint'),
+    'pack_unavailable' => $t('chat.pack.unavailable'),
     'pack_loading' => $t('chat.pack.loading'),
     'pack_error' => $t('chat.pack.error'),
-    'pack_copy' => $t('chat.pack.copy'),
-    'pack_copied' => $t('chat.pack.copied'),
+    'pack_support' => $t('chat.pack.support'),
 ];
 $boot = [
     'endpoint' => '/api/chat',
@@ -205,12 +201,8 @@ $boot = [
     <section class="astro-chat-pack" id="astro-chat-pack" hidden aria-live="polite">
       <h3 class="astro-chat-pack-title" id="astro-chat-pack-title"></h3>
       <p class="astro-chat-pack-lead" id="astro-chat-pack-lead"></p>
-      <ul class="astro-chat-pack-bank" id="astro-chat-pack-bank"></ul>
-      <div class="astro-chat-pack-code-row">
-        <span class="astro-chat-pack-code-label" id="astro-chat-pack-code-label"></span>
-        <code class="astro-chat-pack-code" id="astro-chat-pack-code"></code>
-        <button type="button" class="astro-chat-pack-copy" id="astro-chat-pack-copy" hidden></button>
-      </div>
+      <p class="astro-chat-pack-price" id="astro-chat-pack-price"></p>
+      <button type="button" class="astro-chat-pack-cta" id="astro-chat-pack-cta" hidden></button>
       <p class="astro-chat-pack-hint" id="astro-chat-pack-hint"></p>
     </section>
 

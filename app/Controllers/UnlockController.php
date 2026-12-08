@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Support\ChatPaymentStore;
 use App\Support\ChatQuota;
 use App\Support\ChatUnlockStore;
 use App\Support\I18n;
 
 /**
- * Admin unlock for Euge (bank-transfer chat packs).
+ * Emergency admin unlock for Euge (Mercado Pago fallback).
  *
  * Primary: GET|POST /admin/desbloquear
  * - Login with UNLOCK_TOKEN (URL ?token=… or password form) → session cookie
- * - Authenticated: paste client code → Activar → +PACK_QUERIES
- * - Shows permanent bookmark URL once logged in
+ * - Authenticated: paste person name → Activar → +PACK_QUERIES
+ * - Legacy: still accepts old bank-transfer redeem codes if present
  * - Always Spanish (ops page for Euge), independent of site EN/ES toggle
  *
  * Legacy: /desbloquear redirects here (query string preserved).
@@ -83,33 +84,36 @@ final class UnlockController extends Controller
         }
 
         $bookmarkUrl = $baseUrl . '/admin/desbloquear?token=' . rawurlencode($expected);
-        $codigo = ChatUnlockStore::normalizeCode($this->requestCodigo());
+        $personInput = trim($this->requestPerson());
+        $legacyCode = ChatUnlockStore::normalizeCode($this->requestCodigo());
         $status = 'ready';
         $message = $this->t('admin.unlock.ready_lead', ['queries' => (string) $queries]);
         $detail = null;
         $http = 200;
 
         $isActivate = $this->isActivatePost() || (
-            ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && $codigo !== ''
+            ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+            && ($personInput !== '' || $legacyCode !== '')
         );
 
         if ($isActivate) {
-            if ($codigo === '') {
+            if ($personInput === '' && $legacyCode === '') {
                 $status = 'error';
-                $message = $this->t('admin.unlock.missing_code');
+                $message = $this->t('admin.unlock.missing_person');
                 $http = 422;
-            } else {
-                $result = ChatUnlockStore::markPaid($codigo);
+            } elseif ($legacyCode !== '' && $personInput === '') {
+                // Legacy bank-transfer redeem code path (emergency for old pending codes).
+                $result = ChatUnlockStore::markPaid($legacyCode);
                 if (!$result['ok'] && ($result['error'] ?? '') === 'not_found') {
                     $status = 'error';
-                    $message = $this->t('admin.unlock.not_found', ['code' => $codigo]);
+                    $message = $this->t('admin.unlock.not_found', ['code' => $legacyCode]);
                     $http = 404;
                 } elseif (($result['error'] ?? '') === 'already_paid') {
                     $status = 'ok';
                     $record = $result['record'] ?? [];
                     $detail = $record;
                     $message = $this->t('admin.unlock.already', [
-                        'code' => $codigo,
+                        'code' => $legacyCode,
                         'queries' => (string) ((int) ($record['pack_queries'] ?? $queries)),
                         'person' => (string) ($record['person_key'] ?? 'anon'),
                     ]);
@@ -122,9 +126,26 @@ final class UnlockController extends Controller
                     $record = $result['record'] ?? [];
                     $detail = $record;
                     $message = $this->t('admin.unlock.success', [
-                        'code' => $codigo,
+                        'code' => $legacyCode,
                         'queries' => (string) ((int) ($record['pack_queries'] ?? $queries)),
                         'person' => (string) ($record['person_key'] ?? 'anon'),
+                    ]);
+                }
+            } else {
+                $result = ChatPaymentStore::adminCredit($personInput, $queries);
+                if (!$result['ok']) {
+                    $status = 'error';
+                    $message = ($result['error'] ?? '') === 'missing_person'
+                        ? $this->t('admin.unlock.missing_person')
+                        : $this->t('admin.unlock.failed');
+                    $http = 422;
+                } else {
+                    $status = 'ok';
+                    $record = $result['record'] ?? [];
+                    $detail = $record;
+                    $message = $this->t('admin.unlock.success_person', [
+                        'queries' => (string) ((int) ($record['pack_queries'] ?? $queries)),
+                        'person' => (string) ($record['person_key'] ?? ChatQuota::normalizePersonKey($personInput)),
                     ]);
                 }
             }
@@ -173,6 +194,14 @@ final class UnlockController extends Controller
         return trim((string) ($_GET['token'] ?? ''));
     }
 
+    private function requestPerson(): string
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+            return (string) ($_POST['persona'] ?? $_POST['person'] ?? $_POST['name'] ?? '');
+        }
+        return (string) ($_GET['persona'] ?? $_GET['person'] ?? $_GET['name'] ?? '');
+    }
+
     private function requestCodigo(): string
     {
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
@@ -190,10 +219,10 @@ final class UnlockController extends Controller
         if ($action === 'login') {
             return true;
         }
-        // Password form without action, but with token/password and no codigo.
         $hasSecret = trim((string) ($_POST['token'] ?? $_POST['password'] ?? '')) !== '';
+        $hasPerson = trim((string) ($_POST['persona'] ?? $_POST['person'] ?? $_POST['name'] ?? '')) !== '';
         $hasCode = trim((string) ($_POST['codigo'] ?? $_POST['code'] ?? '')) !== '';
-        return $hasSecret && !$hasCode && $action !== 'activate';
+        return $hasSecret && !$hasPerson && !$hasCode && $action !== 'activate';
     }
 
     private function isActivatePost(): bool
@@ -202,7 +231,12 @@ final class UnlockController extends Controller
             return false;
         }
         $action = (string) ($_POST['action'] ?? 'activate');
-        return $action === 'activate' || trim((string) ($_POST['codigo'] ?? $_POST['code'] ?? '')) !== '';
+        if ($action === 'activate') {
+            return true;
+        }
+        $hasPerson = trim((string) ($_POST['persona'] ?? $_POST['person'] ?? $_POST['name'] ?? '')) !== '';
+        $hasCode = trim((string) ($_POST['codigo'] ?? $_POST['code'] ?? '')) !== '';
+        return $hasPerson || $hasCode;
     }
 
     private function isAuthed(string $expectedToken): bool

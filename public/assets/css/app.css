@@ -2094,88 +2094,58 @@ body.page-home #main {
 }
 
 .astro-chat-pack-lead,
-.astro-chat-pack-hint {
+.astro-chat-pack-hint,
+.astro-chat-pack-price {
   margin: 0.35rem 0 0;
   font-size: 0.78rem;
   line-height: 1.45;
   color: var(--muted);
 }
 
+.astro-chat-pack-price {
+  color: var(--cream);
+  font-size: 0.84rem;
+}
+
 .astro-chat-pack-hint {
   margin-top: 0.55rem;
 }
 
-.astro-chat-pack-bank {
-  list-style: none;
-  margin: 0.55rem 0 0;
-  padding: 0;
-  display: grid;
-  gap: 0.28rem;
-  font-size: 0.8rem;
-  color: var(--cream);
-}
-
-.astro-chat-pack-bank strong {
-  color: var(--gold);
-  font-weight: 500;
-}
-
-.astro-chat-pack-code-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "label label"
-    "code copy";
+.astro-chat-pack-cta {
+  display: inline-flex;
   align-items: center;
-  column-gap: 0.5rem;
-  row-gap: 0.35rem;
+  justify-content: center;
   margin-top: 0.7rem;
   width: 100%;
   max-width: 100%;
-}
-
-.astro-chat-pack-code-label {
-  grid-area: label;
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.astro-chat-pack-code {
-  grid-area: code;
-  justify-self: start;
-  max-width: 100%;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: 0.95rem;
-  letter-spacing: 0.12em;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--gold) 22%, transparent),
+    color-mix(in srgb, var(--void) 40%, transparent)
+  );
   color: var(--gold-bright);
-  padding: 0.28rem 0.5rem;
-  border-radius: 0.3rem;
-  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
-  background: color-mix(in srgb, var(--void) 70%, transparent);
-  box-sizing: border-box;
-  overflow-wrap: anywhere;
-}
-
-.astro-chat-pack-copy {
-  grid-area: copy;
-  justify-self: end;
-  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
-  background: transparent;
-  color: var(--gold);
   font: inherit;
-  font-size: 0.75rem;
-  padding: 0.28rem 0.55rem;
-  border-radius: 0.3rem;
+  font-size: 0.86rem;
+  letter-spacing: 0.02em;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.35rem;
   cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
+  box-sizing: border-box;
 }
 
-.astro-chat-pack-copy:hover {
+.astro-chat-pack-cta:hover:not(:disabled) {
   border-color: var(--gold);
-  color: var(--gold-bright);
+  color: var(--cream);
+}
+
+.astro-chat-pack-cta:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.astro-chat-pack-cta[hidden] {
+  display: none !important;
 }
 
 /* Limited / pack open: shrink history, hide disabled composer so pack fits.
@@ -2476,17 +2446,5 @@ body.page-home #main {
   .astro-chat.has-pack .astro-chat-messages {
     min-height: 4.25rem;
     max-height: 6.5rem;
-  }
-
-  .astro-chat-pack-code-row {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "label"
-      "code"
-      "copy";
-  }
-
-  .astro-chat-pack-copy {
-    justify-self: start;
   }
 }

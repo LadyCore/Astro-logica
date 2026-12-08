@@ -6,7 +6,7 @@ namespace App\Controllers;
 
 use App\Services\AstroService;
 use App\Support\ChatQuota;
-use App\Support\ChatUnlockStore;
+use App\Support\MercadoPagoClient;
 
 /**
  * Server-side proxy for FreeAstroAPI Hosted Western AI Chat.
@@ -15,7 +15,7 @@ use App\Support\ChatUnlockStore;
 final class ChatController extends Controller
 {
     /**
-     * Issue / reuse a pending bank-transfer redeem code when free queries are exhausted.
+     * Create a Mercado Pago Checkout Pro preference when free queries are exhausted.
      * POST /api/chat/pack  { fingerprint?, profile?: { name } | person_name? }
      */
     public function pack(): void
@@ -53,14 +53,15 @@ final class ChatController extends Controller
                 'code' => 'pack_not_configured',
                 'message' => $this->t('chat.pack.not_configured'),
                 'quota' => $this->quotaPayload($quota),
+                'pack' => $pack,
             ]);
             return;
         }
 
-        // Already has credits (e.g. just unlocked) — do not mint a new pending code.
+        // Already has credits (e.g. just paid) — no new checkout.
         if (!$quota['limited']) {
             $this->json(200, [
-                'code' => null,
+                'checkout_url' => null,
                 'status' => 'ok',
                 'pack' => $pack,
                 'quota' => $this->quotaPayload($quota),
@@ -69,28 +70,76 @@ final class ChatController extends Controller
             return;
         }
 
-        $record = ChatUnlockStore::ensurePending(
-            $quota['visitor_id'],
-            $quota['person_key'],
-            $fingerprint,
-            (int) $pack['queries'],
-        );
+        $client = MercadoPagoClient::fromConfig($this->config);
+        if ($client === null) {
+            $this->json(503, [
+                'error' => true,
+                'code' => 'pack_not_configured',
+                'message' => $this->t('chat.pack.not_configured'),
+                'quota' => $this->quotaPayload($quota),
+                'pack' => $pack,
+            ]);
+            return;
+        }
+
+        $baseUrl = $this->publicBaseUrl();
+        $nonce = bin2hex(random_bytes(4));
+        $externalRef = 'astro|' . $quota['person_key'] . '|' . $nonce;
+        $queries = (int) $pack['queries'];
+        $unitPrice = (float) $pack['price_ars'];
+        $currency = (string) $pack['currency'];
+
+        $resultUrl = $baseUrl . '/pago/resultado';
+        $preference = $client->createPreference([
+            'title' => sprintf('Astro-lógica · pack +%d consultas', $queries),
+            'quantity' => 1,
+            'unit_price' => $unitPrice,
+            'currency_id' => $currency,
+            'external_reference' => $externalRef,
+            'notification_url' => $baseUrl . '/api/mercadopago/webhook',
+            'back_urls' => [
+                'success' => $resultUrl . '?status=success',
+                'pending' => $resultUrl . '?status=pending',
+                'failure' => $resultUrl . '?status=failure',
+            ],
+            'metadata' => [
+                'person_key' => $quota['person_key'],
+                'visitor_id' => $quota['visitor_id'],
+                'pack_queries' => $queries,
+            ],
+        ]);
+
+        if (!$preference['ok']) {
+            $this->json(502, [
+                'error' => true,
+                'code' => 'mp_preference_failed',
+                'message' => $this->t('chat.pack.error'),
+                'quota' => $this->quotaPayload($quota),
+                'pack' => $pack,
+                'detail' => !empty($this->config['debug']) ? ($preference['error'] ?? null) : null,
+            ]);
+            return;
+        }
+
+        // Prefer sandbox URL when APP_ENV is local/testing and sandbox_init_point exists.
+        $env = strtolower((string) ($this->config['env'] ?? 'local'));
+        $checkoutUrl = $preference['init_point'];
+        if (in_array($env, ['local', 'testing', 'test', 'sandbox'], true)
+            && !empty($preference['sandbox_init_point'])
+        ) {
+            $checkoutUrl = $preference['sandbox_init_point'];
+        }
+        if ($checkoutUrl === null || $checkoutUrl === '') {
+            $checkoutUrl = $preference['sandbox_init_point'] ?: $preference['init_point'];
+        }
 
         $this->json(200, [
-            'code' => (string) $record['code'],
-            'status' => (string) ($record['status'] ?? 'pending'),
+            'checkout_url' => $checkoutUrl,
+            'preference_id' => $preference['preference_id'],
+            'status' => 'checkout',
             'pack' => $pack,
             'quota' => $this->quotaPayload($quota),
             'limited' => true,
-            'instructions' => [
-                'alias' => $pack['alias'],
-                'cbu' => $pack['cbu'],
-                'holder' => $pack['holder'],
-                'price_usd' => $pack['price_usd'],
-                'price_ars' => $pack['price_ars'],
-                'queries' => $pack['queries'],
-                'contact_email' => $pack['contact_email'],
-            ],
         ]);
     }
 
@@ -172,23 +221,13 @@ final class ChatController extends Controller
         $quota = ChatQuota::status($fingerprint, $personName);
         if ($quota['limited']) {
             $pack = ChatQuota::packPublicConfig($this->config);
-            $payload = [
+            $this->json(429, [
                 'error' => true,
                 'code' => 'chat_limit',
                 'message' => $this->t('chat.limit'),
                 'quota' => $this->quotaPayload($quota),
                 'pack' => $pack,
-            ];
-            if ($pack['enabled']) {
-                $record = ChatUnlockStore::ensurePending(
-                    $quota['visitor_id'],
-                    $quota['person_key'],
-                    $fingerprint,
-                    (int) $pack['queries'],
-                );
-                $payload['redeem_code'] = (string) $record['code'];
-            }
-            $this->json(429, $payload);
+            ]);
             return;
         }
 
@@ -309,6 +348,18 @@ final class ChatController extends Controller
     {
         http_response_code($status);
         echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    }
+
+    private function publicBaseUrl(): string
+    {
+        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || ((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+        $host = trim((string) ($_SERVER['HTTP_X_FORWARDED_HOST'] ?? $_SERVER['HTTP_HOST'] ?? ''));
+        if ($host !== '' && !str_contains($host, "\n") && !str_contains($host, "\r")) {
+            return ($https ? 'https' : 'http') . '://' . $host;
+        }
+
+        return rtrim((string) ($this->config['url'] ?? ''), '/');
     }
 
     /**

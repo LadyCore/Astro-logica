@@ -32,23 +32,21 @@
   const packEl = document.getElementById("astro-chat-pack");
   const packTitleEl = document.getElementById("astro-chat-pack-title");
   const packLeadEl = document.getElementById("astro-chat-pack-lead");
-  const packBankEl = document.getElementById("astro-chat-pack-bank");
-  const packCodeLabelEl = document.getElementById("astro-chat-pack-code-label");
-  const packCodeEl = document.getElementById("astro-chat-pack-code");
+  const packPriceEl = document.getElementById("astro-chat-pack-price");
+  const packCtaBtn = document.getElementById("astro-chat-pack-cta");
   const packHintEl = document.getElementById("astro-chat-pack-hint");
-  const packCopyBtn = document.getElementById("astro-chat-pack-copy");
 
   let conversationId = null;
   let busy = false;
   let packLoading = false;
   let packRequested = false;
-  let redeemCode = null;
+  let checkoutUrl = null;
   // Server boot is authoritative for paid credits; localStorage may only raise used.
   let limit = Math.max(1, Number(boot.limit) || 3);
   let used = Math.max(0, Number(boot.used) || 0);
   const storedUsed = readStoredUsed(personKey);
   if (storedUsed > used) used = storedUsed;
-  // If server says we still have remaining (after Activar), never stay blocked on stale LS.
+  // If server says we still have remaining (after payment), never stay blocked on stale LS.
   if (typeof boot.remaining === "number" && boot.remaining > 0) {
     used = Math.min(used, Math.max(0, limit - boot.remaining));
   }
@@ -189,113 +187,96 @@
     return out;
   }
 
-  function bankRows(pack) {
-    const rows = [];
-    if (pack.holder) {
-      rows.push([i18n.pack_holder || "Holder", pack.holder]);
-    }
-    if (pack.alias && pack.alias !== "—") {
-      rows.push([i18n.pack_alias || "Alias", pack.alias]);
-    }
-    if (pack.cbu && pack.cbu !== "—") {
-      rows.push([i18n.pack_cbu || "CBU", pack.cbu]);
-    }
-    if (pack.contact_email) {
-      rows.push([i18n.pack_email || "Email", pack.contact_email]);
-    }
-    if (pack.price_ars) {
-      rows.push([
-        fillTemplate(i18n.pack_amount_ars || "ARS :ars", { ars: pack.price_ars }),
-        "",
-      ]);
-    }
-    rows.push([
-      fillTemplate(i18n.pack_amount_usd || "USD :usd", { usd: pack.price_usd || "1.25" }),
-      "",
-    ]);
-    return rows;
-  }
-
   function setPackVisible(visible) {
     root.classList.toggle("has-pack", !!visible);
     if (packEl && !visible) packEl.hidden = true;
   }
 
-  function renderPackPanel(pack, code) {
-    if (!packEl || !pack || !pack.enabled) {
+  function renderPackPanel(pack, url) {
+    if (!packEl) {
       setPackVisible(false);
       return;
     }
-    const queries = pack.queries || 3;
+    const queries = (pack && pack.queries) || 3;
+    const enabled = !!(pack && pack.enabled);
+    const contact = (pack && pack.contact_email) || "astro.logica.uge@gmail.com";
+
     if (packTitleEl) {
       packTitleEl.textContent = fillTemplate(i18n.pack_title || "", {
         count: queries,
       });
     }
+
+    if (!enabled) {
+      if (packLeadEl) {
+        packLeadEl.textContent = i18n.pack_unavailable || "";
+      }
+      if (packPriceEl) packPriceEl.textContent = "";
+      if (packCtaBtn) packCtaBtn.hidden = true;
+      if (packHintEl) {
+        packHintEl.textContent = fillTemplate(i18n.pack_support || "", {
+          email: contact,
+        });
+      }
+      packEl.hidden = false;
+      setPackVisible(true);
+      return;
+    }
+
     if (packLeadEl) {
       packLeadEl.textContent = fillTemplate(i18n.pack_lead || "", {
-        usd: pack.price_usd || "1.25",
+        count: queries,
+        usd: (pack && pack.price_usd) || "1.25",
       });
     }
-    if (packBankEl) {
-      packBankEl.innerHTML = "";
-      bankRows(pack).forEach(([label, value]) => {
-        const li = document.createElement("li");
-        if (value) {
-          const strong = document.createElement("strong");
-          strong.textContent = label + ": ";
-          li.appendChild(strong);
-          li.appendChild(document.createTextNode(value));
-        } else {
-          li.textContent = label;
-        }
-        packBankEl.appendChild(li);
+    if (packPriceEl) {
+      const ars = (pack && pack.price_ars) || "";
+      const currency = (pack && pack.currency) || "ARS";
+      const usd = (pack && pack.price_usd) || "1.25";
+      const amountLine = fillTemplate(i18n.pack_amount || "", {
+        ars: ars,
+        currency: currency,
       });
+      const usdLine = fillTemplate(i18n.pack_amount_usd || "", { usd: usd });
+      packPriceEl.textContent = [amountLine, usdLine].filter(Boolean).join(" · ");
     }
-    if (packCodeLabelEl) {
-      packCodeLabelEl.textContent = i18n.pack_code_label || "";
-    }
-    if (packCodeEl) {
-      packCodeEl.textContent = code || "······";
+    if (packCtaBtn) {
+      packCtaBtn.hidden = false;
+      packCtaBtn.disabled = packLoading;
+      packCtaBtn.textContent = i18n.pack_cta || "Pagar con Mercado Pago";
     }
     if (packHintEl) {
-      packHintEl.textContent = fillTemplate(i18n.pack_code_hint || "", {
-        email: pack.contact_email || "astro.logica.uge@gmail.com",
+      packHintEl.textContent = fillTemplate(i18n.pack_hint || "", {
+        email: contact,
       });
     }
-    if (packCopyBtn) {
-      packCopyBtn.hidden = !code;
-      packCopyBtn.textContent = i18n.pack_copy || "Copy";
-    }
+    checkoutUrl = url || checkoutUrl || null;
     packEl.hidden = false;
     setPackVisible(true);
   }
 
-  async function ensurePackCode(seedCode) {
+  async function ensurePackCheckout() {
     if (remaining() > 0) {
       setPackVisible(false);
       showStatus("", "");
       return null;
     }
-    if (redeemCode) {
-      renderPackPanel(boot.pack || packCfg, redeemCode);
-      return redeemCode;
+    if (checkoutUrl) {
+      renderPackPanel(boot.pack || packCfg, checkoutUrl);
+      return checkoutUrl;
     }
-    if (seedCode) {
-      redeemCode = seedCode;
-      packRequested = true;
-      renderPackPanel(boot.pack || packCfg, redeemCode);
-      return redeemCode;
+    // Always show panel (enabled checkout or clear "no disponible").
+    if (!packCfg || !packCfg.enabled) {
+      renderPackPanel(packCfg || { enabled: false, queries: 3 }, null);
+      return null;
     }
-    if (!packCfg || !packCfg.enabled || !boot.pack_endpoint) {
-      setPackVisible(false);
+    if (!boot.pack_endpoint) {
+      renderPackPanel({ enabled: false, queries: 3 }, null);
       return null;
     }
     if (packLoading || packRequested) {
-      if (redeemCode && remaining() <= 0) {
-        renderPackPanel(boot.pack || packCfg, redeemCode);
-      }
-      return redeemCode;
+      renderPackPanel(boot.pack || packCfg, checkoutUrl);
+      return checkoutUrl;
     }
     packLoading = true;
     packRequested = true;
@@ -311,34 +292,48 @@
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) {
-        packRequested = false;
-        showStatus(data.message || i18n.pack_error || "", "error");
-        return null;
-      }
-      if (data.quota) applyQuota(data.quota);
       if (data.pack) {
         boot.pack = data.pack;
       }
-      // Unlocked since last paint — clear pack UI (do not mint/show a new code).
-      if (remaining() > 0 || data.limited === false || !data.code) {
-        redeemCode = null;
+      if (data.quota) applyQuota(data.quota);
+
+      // Unlocked since last paint — clear pack UI.
+      if (remaining() > 0 || data.limited === false) {
+        checkoutUrl = null;
         packRequested = false;
         setPackVisible(false);
         showStatus("", "");
         syncQuotaUi();
         return null;
       }
-      redeemCode = data.code || null;
-      renderPackPanel(data.pack || packCfg, redeemCode);
+
+      if (!res.ok || data.error) {
+        packRequested = false;
+        if (data.code === "pack_not_configured") {
+          renderPackPanel(
+            Object.assign({}, boot.pack || packCfg || {}, { enabled: false }),
+            null
+          );
+          showStatus(data.message || i18n.pack_unavailable || "", "error");
+          return null;
+        }
+        showStatus(data.message || i18n.pack_error || "", "error");
+        renderPackPanel(boot.pack || packCfg, null);
+        return null;
+      }
+
+      checkoutUrl = data.checkout_url || null;
+      renderPackPanel(data.pack || packCfg, checkoutUrl);
       showStatus(i18n.limit || "", "error");
-      return redeemCode;
+      return checkoutUrl;
     } catch (_) {
       packRequested = false;
       showStatus(i18n.pack_error || "", "error");
+      renderPackPanel(boot.pack || packCfg, null);
       return null;
     } finally {
       packLoading = false;
+      if (packCtaBtn) packCtaBtn.disabled = false;
       syncQuotaUi(true);
     }
   }
@@ -354,13 +349,11 @@
     if (sendBtn) sendBtn.disabled = blocked || busy;
     if (blocked) {
       showStatus(i18n.limit || "", "error");
-      if (!fromPackFetch && packCfg && packCfg.enabled) {
-        ensurePackCode(redeemCode);
-      } else if (!packCfg || !packCfg.enabled) {
-        setPackVisible(false);
+      if (!fromPackFetch) {
+        ensurePackCheckout();
       }
     } else {
-      redeemCode = null;
+      checkoutUrl = null;
       packRequested = false;
       setPackVisible(false);
       // Clear stale limit banner when credits are available again.
@@ -435,7 +428,7 @@
   }
   appendMessage("assistant", i18n.welcome || "");
   syncQuotaUi();
-  // Re-read server credits after Activar (person-scoped bonus) without full reload races.
+  // Re-read server credits after payment / admin Activar without full reload races.
   refreshQuotaFromServer();
 
   openBtn &&
@@ -451,22 +444,15 @@
     }
   });
 
-  packCopyBtn &&
-    packCopyBtn.addEventListener("click", async () => {
-      if (!redeemCode) return;
-      try {
-        await navigator.clipboard.writeText(redeemCode);
-        packCopyBtn.textContent = i18n.pack_copied || "Copied";
-        setTimeout(() => {
-          packCopyBtn.textContent = i18n.pack_copy || "Copy";
-        }, 1600);
-      } catch (_) {
-        // Fallback: select code text
-        const range = document.createRange();
-        range.selectNodeContents(packCodeEl);
-        const sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(range);
+  packCtaBtn &&
+    packCtaBtn.addEventListener("click", async () => {
+      if (packLoading) return;
+      if (!checkoutUrl) {
+        const url = await ensurePackCheckout();
+        if (!url) return;
+      }
+      if (checkoutUrl) {
+        window.location.href = checkoutUrl;
       }
     });
 
@@ -524,7 +510,7 @@
             else persistUsed(limit);
             if (data.pack) boot.pack = data.pack;
             showStatus(data.message || i18n.limit || "", "error");
-            await ensurePackCode(data.redeem_code || null);
+            await ensurePackCheckout();
           } else {
             showStatus(data.message || i18n.error || "", "error");
           }
