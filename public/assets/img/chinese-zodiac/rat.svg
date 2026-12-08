@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none" role="img" aria-label="Rata">
-  <circle cx="100" cy="100" r="78" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-  <polygon fill="currentColor" fill-opacity="0.92" points="58,140 66,120 78,108 92,100 100,88 96,70 108,58 120,68 126,84 138,90 152,98 160,112 154,124 140,128 128,134 132,148 118,154 98,156 80,150 66,148 58,140"/>
-  <circle cx="118" cy="96" r="4" fill="var(--void, #010c1d)"/>
-  <polygon fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" points="58,140 66,120 78,108 92,100 100,88 96,70 108,58 120,68 126,84 138,90 152,98 160,112 154,124 140,128 128,134 132,148 118,154 98,156 80,150 66,148 58,140"/>
-</svg>

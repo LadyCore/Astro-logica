@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none" role="img" aria-label="Mono">
-  <circle cx="100" cy="100" r="78" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-  <polygon fill="currentColor" fill-opacity="0.92" points="62,148 68,128 74,114 70,96 62,84 72,74 86,78 94,90 110,86 124,78 136,84 140,98 132,110 126,122 130,138 118,150 100,156 82,154 68,150 62,148"/>
-  <circle cx="112" cy="98" r="4" fill="var(--void, #010c1d)"/>
-  <polygon fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" points="62,148 68,128 74,114 70,96 62,84 72,74 86,78 94,90 110,86 124,78 136,84 140,98 132,110 126,122 130,138 118,150 100,156 82,154 68,150 62,148"/>
-</svg>

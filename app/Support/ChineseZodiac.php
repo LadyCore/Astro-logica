@@ -33,6 +33,23 @@ final class ChineseZodiac
         'pig' => 'Cerdo',
     ];
 
+    /** Canonical slug → public JPEG filename (Euge’s art, ES names). */
+    /** @var array<string, string> */
+    private const ANIMAL_ART = [
+        'rat' => 'rata.jpg',
+        'ox' => 'buey.jpg',
+        'tiger' => 'tigre.jpg',
+        'rabbit' => 'conejo.jpg',
+        'dragon' => 'dragon.jpg',
+        'snake' => 'serpiente.jpg',
+        'horse' => 'caballo.jpg',
+        'goat' => 'cabra.jpg',
+        'monkey' => 'mono.jpg',
+        'rooster' => 'gallo.jpg',
+        'dog' => 'perro.jpg',
+        'pig' => 'cerdo.jpg',
+    ];
+
     /** @var array<string, string> */
     private const ELEMENT_ES = [
         'wood' => 'Madera',
@@ -72,20 +89,20 @@ final class ChineseZodiac
     {
         $raw = strtolower(trim($zodiac));
         $aliases = [
-            'rat' => 'rat', 'rata' => 'rat', 'mouse' => 'rat',
-            'ox' => 'ox', 'buey' => 'ox', 'buffalo' => 'ox', 'cow' => 'ox',
-            'tiger' => 'tiger', 'tigre' => 'tiger',
-            'rabbit' => 'rabbit', 'conejo' => 'rabbit', 'hare' => 'rabbit',
-            'dragon' => 'dragon',
-            'snake' => 'snake', 'serpiente' => 'snake',
-            'horse' => 'horse', 'caballo' => 'horse',
-            'goat' => 'goat', 'sheep' => 'goat', 'ram' => 'goat', 'cabra' => 'goat',
-            'monkey' => 'monkey', 'mono' => 'monkey',
-            'rooster' => 'rooster', 'chicken' => 'rooster', 'gallo' => 'rooster',
-            'dog' => 'dog', 'perro' => 'dog',
-            'pig' => 'pig', 'boar' => 'pig', 'cerdo' => 'pig',
+            'rat' => 'rat', 'rata' => 'rat', 'mouse' => 'rat', '鼠' => 'rat',
+            'ox' => 'ox', 'buey' => 'ox', 'buffalo' => 'ox', 'cow' => 'ox', '牛' => 'ox',
+            'tiger' => 'tiger', 'tigre' => 'tiger', '虎' => 'tiger',
+            'rabbit' => 'rabbit', 'conejo' => 'rabbit', 'hare' => 'rabbit', '兔' => 'rabbit',
+            'dragon' => 'dragon', 'dragón' => 'dragon', '龙' => 'dragon', '龍' => 'dragon',
+            'snake' => 'snake', 'serpiente' => 'snake', '蛇' => 'snake',
+            'horse' => 'horse', 'caballo' => 'horse', '马' => 'horse', '馬' => 'horse',
+            'goat' => 'goat', 'sheep' => 'goat', 'ram' => 'goat', 'cabra' => 'goat', '羊' => 'goat',
+            'monkey' => 'monkey', 'mono' => 'monkey', '猴' => 'monkey',
+            'rooster' => 'rooster', 'chicken' => 'rooster', 'gallo' => 'rooster', '鸡' => 'rooster', '雞' => 'rooster',
+            'dog' => 'dog', 'perro' => 'dog', '狗' => 'dog',
+            'pig' => 'pig', 'boar' => 'pig', 'cerdo' => 'pig', '猪' => 'pig', '豬' => 'pig',
         ];
-        // Strip accents for matching
+        // Strip accents for matching (keeps CJK as-is)
         $folded = self::fold($raw);
         return $aliases[$folded] ?? $aliases[$raw] ?? 'dragon';
     }
@@ -125,6 +142,24 @@ final class ChineseZodiac
     public static function animalBlurb(string $slug): string
     {
         return self::ANIMAL_BLURB[self::animalSlug($slug)] ?? '';
+    }
+
+    /** Public URL path for the animal JPEG (relative to site root). */
+    public static function animalArtUrl(string $slug): string
+    {
+        $slug = self::animalSlug($slug);
+        $file = self::ANIMAL_ART[$slug] ?? self::ANIMAL_ART['dragon'];
+
+        return '/assets/img/chinese-zodiac/' . $file;
+    }
+
+    /** Absolute filesystem path for the animal JPEG. */
+    public static function animalArtPath(string $slug): string
+    {
+        $slug = self::animalSlug($slug);
+        $file = self::ANIMAL_ART[$slug] ?? self::ANIMAL_ART['dragon'];
+
+        return dirname(__DIR__, 2) . '/public/assets/img/chinese-zodiac/' . $file;
     }
 
     public static function elementBlurb(string $slug): string

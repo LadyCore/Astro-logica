@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none" role="img" aria-label="Cerdo">
-  <circle cx="100" cy="100" r="78" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-  <polygon fill="currentColor" fill-opacity="0.92" points="55,145 62,125 72,112 88,104 98,92 94,76 106,66 122,68 136,76 148,88 154,102 148,114 136,120 128,128 132,144 118,154 98,158 78,154 62,148 55,145"/>
-  <circle cx="118" cy="96" r="4" fill="var(--void, #010c1d)"/>
-  <polygon fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" points="55,145 62,125 72,112 88,104 98,92 94,76 106,66 122,68 136,76 148,88 154,102 148,114 136,120 128,128 132,144 118,154 98,158 78,154 62,148 55,145"/>
-</svg>
