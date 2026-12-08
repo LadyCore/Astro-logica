@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none" role="img" aria-label="Serpiente">
+  <circle cx="100" cy="100" r="78" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+  <polygon fill="currentColor" fill-opacity="0.92" points="50,140 62,128 74,112 78,94 70,80 80,70 96,74 108,90 116,108 128,118 144,112 156,96 164,80 170,66 162,58 154,70 148,88 136,102 122,96 110,80 98,66 84,58 70,62 62,76 66,92 58,110 48,126 50,140"/>
+  <circle cx="158" cy="68" r="4" fill="var(--void, #010c1d)"/>
+  <polygon fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" points="50,140 62,128 74,112 78,94 70,80 80,70 96,74 108,90 116,108 128,118 144,112 156,96 164,80 170,66 162,58 154,70 148,88 136,102 122,96 110,80 98,66 84,58 70,62 62,76 66,92 58,110 48,126 50,140"/>
+</svg>

@@ -5,6 +5,7 @@
 /** @var bool $showDemoNoKeyBadge */
 /** @var string $skySourceLabel */
 /** @var array{slug:string,name:string,range:string,blurb:string,glyph:string} $season */
+/** @var array{animal_slug:string,animal:string,element:string,blurb:string,hook:string}|null $chineseYear */
 
 $showDemoNoKeyBadge = $showDemoNoKeyBadge ?? ($sky->source === 'mock');
 
@@ -273,4 +274,26 @@ $interpFor = static function ($body) use ($interpretations): string {
       <a class="btn btn-outline" href="/hoy">Leer la guía del ciclo <span aria-hidden="true">→</span></a>
     </div>
   </section>
+
+  <?php if (is_array($chineseYear ?? null)): ?>
+    <?php
+      $animalSlug = (string) $chineseYear['animal_slug'];
+      $animalLabel = (string) $chineseYear['animal'];
+      $artClass = 'chinese-animal-art chinese-animal-art--teaser';
+    ?>
+    <section class="home-chinese" aria-labelledby="home-chinese-title">
+      <div class="home-chinese-art">
+        <?php require dirname(__DIR__) . '/partials/chinese-animal-art.php'; ?>
+      </div>
+      <div class="home-chinese-copy">
+        <p class="eyebrow">Horóscopo chino</p>
+        <h2 id="home-chinese-title">Año del <?= htmlspecialchars($animalLabel, ENT_QUOTES, 'UTF-8') ?></h2>
+        <p class="home-chinese-element"><?= htmlspecialchars((string) $chineseYear['element'], ENT_QUOTES, 'UTF-8') ?></p>
+        <p class="home-chinese-blurb"><?= htmlspecialchars((string) $chineseYear['hook'], ENT_QUOTES, 'UTF-8') ?></p>
+      </div>
+      <div class="home-chinese-cta">
+        <a class="btn btn-gold" href="/horoscopo-chino">Descubrí tu animal <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+  <?php endif; ?>
 </div>

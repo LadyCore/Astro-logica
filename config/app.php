@@ -41,8 +41,11 @@ return [
         'solar_return_path' => '/api/v1/western/solar/calculate',
         'synastry_path' => '/api/v2/western/synastry',
         'daily_sign_path' => '/api/v2/horoscope/daily/sign',
+        'chinese_calendar_path' => '/api/v1/chinese/calendar',
         'western_chat_path' => '/api/v2/western/chat',
         'chat_timeout' => (int) $env('ASTRO_CHAT_TIMEOUT', 60),
+        // Chinese calendar is date-stable; cache a full day to spare Entry quota.
+        'chinese_calendar_cache_seconds' => (int) $env('ASTRO_CHINESE_CACHE_SECONDS', 86400),
         'bodies' => [
             'Sun', 'Moon', 'Mercury', 'Venus', 'Mars',
             'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto',

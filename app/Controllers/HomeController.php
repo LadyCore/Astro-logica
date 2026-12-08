@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Services\AstroService;
+use App\Support\ChineseZodiac;
 
 final class HomeController extends Controller
 {
@@ -40,9 +41,58 @@ final class HomeController extends Controller
             'showDemoNoKeyBadge' => $showDemoNoKeyBadge,
             'skySourceLabel' => $skySourceLabel,
             'season' => $this->zodiacSeason($sky->moment),
+            'chineseYear' => $this->chineseYearOfMoment($astro, $sky->moment),
             'pageClass' => 'page-home',
             'activeNav' => 'inicio',
         ]);
+    }
+
+    /**
+     * Current Chinese animal year (lunar_new_year) for the home teaser.
+     *
+     * @return array{animal_slug:string,animal:string,element:string,blurb:string,hook:string}|null
+     */
+    private function chineseYearOfMoment(AstroService $astro, \DateTimeImmutable $moment): ?array
+    {
+        if (!$astro->hasApiKey()) {
+            // Graceful static fallback so the teaser still reads as product UI.
+            $fallbackSlug = 'horse'; // 2026
+            return [
+                'animal_slug' => $fallbackSlug,
+                'animal' => ChineseZodiac::animalName($fallbackSlug, $this->lang()),
+                'element' => ChineseZodiac::elementName('fire', $this->lang()),
+                'blurb' => ChineseZodiac::animalBlurb($fallbackSlug),
+                'hook' => $this->t('chinese.home_hook', [
+                    'animal' => ChineseZodiac::animalName($fallbackSlug, $this->lang()),
+                ]),
+            ];
+        }
+
+        $date = $moment->format('Y-m-d');
+        $raw = $astro->getChineseCalendar($date);
+        if (empty($raw['error'])) {
+            $parsed = ChineseZodiac::fromCalendar($raw, $this->lang());
+            if ($parsed !== null) {
+                return [
+                    'animal_slug' => $parsed['animal_slug'],
+                    'animal' => $parsed['animal'],
+                    'element' => $parsed['element'],
+                    'blurb' => $parsed['blurb'],
+                    'hook' => $this->t('chinese.home_hook', ['animal' => $parsed['animal']]),
+                ];
+            }
+        }
+
+        // Keep the teaser visible even if the calendar call fails.
+        $fallbackSlug = 'horse';
+        $animal = ChineseZodiac::animalName($fallbackSlug, $this->lang());
+        return [
+            'animal_slug' => $fallbackSlug,
+            'animal' => $animal,
+            'element' => ChineseZodiac::elementName('fire', $this->lang()),
+            'blurb' => ChineseZodiac::animalBlurb($fallbackSlug),
+            'hook' => $this->t('chinese.home_hook', ['animal' => $animal]),
+        ];
     }
 
     /**
