@@ -66,9 +66,9 @@ return [
     'transit.pdf_need_chart' => 'Set the API key to enable PDF download.',
     'transit.pdf_embed_deps' => 'Need php-xml and/or a rasterizer (rsvg-convert / pymupdf) to embed the chart in the PDF. Run: php scripts/doctor-pdf.php',
 
-    'synastry.eyebrow' => 'Two charts in dialogue',
+    'synastry.eyebrow' => 'Astral match',
     'synastry.title' => 'Synastry',
-    'synastry.sub' => 'How two natal charts interact: chemistry, friction, and the dynamics between two people.',
+    'synastry.sub' => 'Find the astral match with your crush: cross natal charts to see the green flags, red flags, and the real potential of the bond.',
     'synastry.form_title' => 'Both people’s birth details',
     'synastry.submit' => 'Calculate synastry',
     'synastry.empty' => 'Enter both births to see the relationship bi-wheel.',
@@ -86,9 +86,9 @@ return [
     'synastry.score.growth' => 'Growth',
     'synastry.score.tension' => 'Tension',
 
-    'composite.eyebrow' => 'The bond as a third entity',
+    'composite.eyebrow' => 'DNA of the bond',
     'composite.title' => 'Composite chart',
-    'composite.sub' => 'The midpoint chart: what the relationship itself is about, beyond each person alone.',
+    'composite.sub' => 'The DNA of the bond: the third chart that appears when you are together and shows what you came to build as a team.',
     'composite.form_title' => 'Both people’s birth details',
     'composite.submit' => 'Calculate composite chart',
     'composite.empty' => 'Enter both births to see the bond’s wheel.',

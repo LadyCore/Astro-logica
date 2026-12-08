@@ -66,9 +66,9 @@ return [
     'transit.pdf_need_chart' => 'Configurá la API key para habilitar la descarga del PDF.',
     'transit.pdf_embed_deps' => 'Falta php-xml y/o un rasterizador (rsvg-convert / pymupdf) para incrustar el gráfico en el PDF. Ejecutá: php scripts/doctor-pdf.php',
 
-    'synastry.eyebrow' => 'Dos cartas en diálogo',
+    'synastry.eyebrow' => 'Match astral',
     'synastry.title' => 'Sinastría',
-    'synastry.sub' => 'Cómo interactúan dos cartas natales: química, roce y dinámica entre dos personas.',
+    'synastry.sub' => 'Descubre el match astral con tu crush: cruza sus cartas natales para ver sus green flags, sus red flags y el potencial real del vínculo.',
     'synastry.form_title' => 'Datos de ambas personas',
     'synastry.submit' => 'Calcular sinastría',
     'synastry.empty' => 'Completá ambos nacimientos para ver la bi-rueda de la relación.',
@@ -86,9 +86,9 @@ return [
     'synastry.score.growth' => 'Crecimiento',
     'synastry.score.tension' => 'Tensión',
 
-    'composite.eyebrow' => 'El vínculo como tercera entidad',
+    'composite.eyebrow' => 'ADN del vínculo',
     'composite.title' => 'Carta compuesta',
-    'composite.sub' => 'La carta de puntos medios: qué es el vínculo en sí, más allá de cada persona por separado.',
+    'composite.sub' => 'El ADN del vínculo: la tercera carta que nace cuando están juntos y revela qué vienen a construir como equipo.',
     'composite.form_title' => 'Datos de ambas personas',
     'composite.submit' => 'Calcular carta compuesta',
     'composite.empty' => 'Completá ambos nacimientos para ver la rueda del vínculo.',
