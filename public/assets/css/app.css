@@ -641,9 +641,124 @@ body.page-hoy .site-header {
   letter-spacing: 0.04em;
 }
 
+.astro-person-block {
+  margin: 0 0 1.15rem;
+  padding: 0;
+  border: 0;
+}
+
+.astro-person-block legend {
+  padding: 0;
+  margin: 0 0 0.75rem;
+  font-family: "Cormorant Garamond", serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--gold);
+  letter-spacing: 0.02em;
+}
+
+.astro-person-block + .astro-person-block {
+  padding-top: 1rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+}
+
+.feature-layout-couple .astro-form {
+  max-height: min(78vh, 920px);
+  overflow: auto;
+}
+
+.synastry-archetype {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.15rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--border));
+  background: color-mix(in srgb, var(--gold) 6%, var(--card-bg, var(--ink)));
+}
+
+.synastry-archetype-label {
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.synastry-archetype h3 {
+  margin: 0.35rem 0 0.4rem;
+  font-family: "Cormorant Garamond", serif;
+  font-size: 1.45rem;
+  font-weight: 600;
+  color: var(--gold-bright);
+}
+
+.synastry-archetype p:last-child {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.5;
+  max-width: 58ch;
+}
+
+.synastry-scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 0.65rem;
+  margin: 0 0 1.5rem;
+}
+
+.synastry-score {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--ink) 86%, transparent);
+}
+
+.synastry-score.is-overall {
+  border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
+}
+
+.synastry-score.is-tension {
+  border-color: color-mix(in srgb, #a1362a 40%, var(--border));
+}
+
+.synastry-score-label {
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.synastry-score-value {
+  font-family: "Cormorant Garamond", serif;
+  font-size: 1.55rem;
+  font-weight: 600;
+  color: var(--gold-bright);
+  line-height: 1;
+}
+
+.synastry-aspects-title {
+  margin: 0 0 0.65rem;
+  font-family: "Cormorant Garamond", serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.synastry-aspect-card.is-supportive {
+  border-color: color-mix(in srgb, #355e8d 35%, var(--border));
+}
+
+.synastry-aspect-card.is-challenging {
+  border-color: color-mix(in srgb, #a1362a 35%, var(--border));
+}
+
 @media (max-width: 900px) {
   .feature-layout {
     grid-template-columns: 1fr;
+  }
+  .feature-layout-couple .astro-form {
+    max-height: none;
   }
   .sign-picker {
     grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -86,6 +86,64 @@ final class BirthForm
     }
 
     /**
+     * Two-person defaults for Sinastría / Carta compuesta.
+     *
+     * @param array<string, mixed> $config
+     * @return array{a: array<string, mixed>, b: array<string, mixed>}
+     */
+    public static function coupleDefaults(array $config): array
+    {
+        $base = self::defaults($config);
+        $locale = I18n::detect();
+        $a = $base;
+        $b = $base;
+        $a['name'] = $locale === 'en' ? 'Person A' : 'Persona A';
+        $b['name'] = $locale === 'en' ? 'Person B' : 'Persona B';
+        $b['year'] = 1988;
+        $b['month'] = 11;
+        $b['day'] = 3;
+        $b['hour'] = 9;
+        $b['minute'] = 15;
+        $b['city'] = 'Córdoba';
+        $b['lat'] = -31.4201;
+        $b['lng'] = -64.1888;
+
+        return ['a' => $a, 'b' => $b];
+    }
+
+    /**
+     * Parse prefixed a_* / b_* POST fields into two birth forms.
+     *
+     * @param array<string, mixed> $source
+     * @param array{a: array<string, mixed>, b: array<string, mixed>} $defaults
+     * @return array{a: array<string, mixed>, b: array<string, mixed>}
+     */
+    public static function coupleFromRequest(array $source, array $defaults): array
+    {
+        return [
+            'a' => self::fromRequest(self::prefixedSource($source, 'a_'), $defaults['a']),
+            'b' => self::fromRequest(self::prefixedSource($source, 'b_'), $defaults['b']),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $source
+     * @return array<string, mixed>
+     */
+    private static function prefixedSource(array $source, string $prefix): array
+    {
+        $out = [];
+        $len = strlen($prefix);
+        foreach ($source as $key => $value) {
+            if (!is_string($key) || !str_starts_with($key, $prefix)) {
+                continue;
+            }
+            $out[substr($key, $len)] = $value;
+        }
+        return $out;
+    }
+
+    /**
      * @param array<string, mixed> $form
      * @return array<string, mixed>
      */
