@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Services\AstroService;
+use App\Services\RelationshipReportPdfService;
 use App\Support\BirthForm;
 use App\Support\CompositeMidpoints;
 
@@ -27,6 +28,7 @@ final class CompositeController extends Controller
         $error = null;
         $astro = new AstroService($this->config);
         $locale = $this->lang();
+        $pdfReady = (new RelationshipReportPdfService($this->config))->isReady();
 
         if ($submitted) {
             if (!$astro->hasApiKey()) {
@@ -73,6 +75,79 @@ final class CompositeController extends Controller
             'secondaryBodies' => $secondaryBodies,
             'error' => $error,
             'apiReady' => $astro->hasApiKey(),
+            'pdfReady' => $pdfReady,
+            'canDownloadPdf' => $astro->hasApiKey() && $pdfReady,
         ]);
+    }
+
+    /**
+     * POST /carta-compuesta/pdf — download midpoint interpretation PDF.
+     */
+    public function pdf(): void
+    {
+        $defaults = BirthForm::coupleDefaults($this->config);
+        $couple = BirthForm::coupleFromRequest($_POST, $defaults);
+        $locale = $this->lang();
+        $astro = new AstroService($this->config);
+        $report = new RelationshipReportPdfService($this->config);
+
+        if (!$astro->hasApiKey()) {
+            $this->pdfError($this->t('api.missing'), $couple);
+            return;
+        }
+        if (!$report->isReady()) {
+            $this->pdfError($this->t('composite.pdf_missing'), $couple);
+            return;
+        }
+
+        try {
+            $payloadA = BirthForm::toBirthPayload($couple['a']);
+            $payloadB = BirthForm::toBirthPayload($couple['b']);
+            $pair = $astro->getCompositeNatalPair($payloadA, $payloadB);
+            if (!empty($pair['error'])) {
+                throw new \RuntimeException(
+                    is_string($pair['message'] ?? null)
+                        ? (string) $pair['message']
+                        : $this->t('api.chart_missing')
+                );
+            }
+            $split = CompositeMidpoints::fromNatalPayloads(
+                is_array($pair['person_a'] ?? null) ? $pair['person_a'] : [],
+                is_array($pair['person_b'] ?? null) ? $pair['person_b'] : [],
+                $locale
+            );
+            $ordered = array_merge($split['primary'], $split['secondary']);
+            if ($ordered === []) {
+                throw new \RuntimeException($this->t('api.chart_missing'));
+            }
+            $report->downloadComposite($couple, $ordered, $locale);
+            exit;
+        } catch (\Throwable $e) {
+            $this->pdfError($e->getMessage(), $couple);
+        }
+    }
+
+    /**
+     * @param array{a: array<string, mixed>, b: array<string, mixed>} $couple
+     */
+    private function pdfError(string $message, array $couple): void
+    {
+        $astro = new AstroService($this->config);
+        $pdfReady = (new RelationshipReportPdfService($this->config))->isReady();
+        $this->view('cartas/carta-compuesta', [
+            'title' => $this->t('composite.title'),
+            'pageClass' => 'page-cartas page-carta-compuesta',
+            'activeNav' => 'cartas',
+            'activeCard' => 'carta-compuesta',
+            'couple' => $couple,
+            'submitted' => true,
+            'chartSvg' => null,
+            'primaryBodies' => [],
+            'secondaryBodies' => [],
+            'error' => $message,
+            'apiReady' => $astro->hasApiKey(),
+            'pdfReady' => $pdfReady,
+            'canDownloadPdf' => false,
+        ], 422);
     }
 }
