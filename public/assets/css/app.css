@@ -491,26 +491,57 @@ body.page-hoy .site-header {
 
 .sign-chip input {
   position: absolute;
+  inset: 0;
   opacity: 0;
-  pointer-events: none;
+  margin: 0;
+  cursor: pointer;
+  /* Keep radios clickable so :checked drives selection (not only server .is-selected). */
 }
 
 .sign-chip-glyph {
   font-size: 1.2rem;
   line-height: 1;
+  pointer-events: none;
 }
 
 .sign-chip-label {
   font-size: 0.68rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  pointer-events: none;
 }
 
-.sign-chip:hover,
+.sign-chip:hover {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 35%, var(--border));
+}
+
+/* Selection follows the checked radio only — no sticky Escorpio from stale .is-selected / :focus. */
+.sign-chip:has(input:checked),
 .sign-chip.is-selected {
   color: var(--gold-bright);
   border-color: color-mix(in srgb, var(--gold) 55%, var(--border));
   background: color-mix(in srgb, var(--gold) 12%, transparent);
+}
+
+.sign-chip:focus-within {
+  outline: none;
+}
+
+.sign-chip:focus-within:not(:has(input:checked)):not(.is-selected),
+.sign-chip:active:not(:has(input:checked)):not(.is-selected) {
+  color: var(--text-muted);
+  border-color: var(--border);
+  background: transparent;
+}
+
+/* Prefer :checked over a leftover .is-selected class (desktop sticky-highlight fix). */
+@supports selector(:has(*)) {
+  .sign-chip.is-selected:not(:has(input:checked)) {
+    color: var(--text-muted);
+    border-color: var(--border);
+    background: transparent;
+  }
 }
 
 .horoscope-result {

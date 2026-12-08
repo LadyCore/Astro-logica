@@ -56,9 +56,14 @@ if (is_array($period) && !empty($period['start']) && !empty($period['end'])) {
   <form class="astro-form horoscope-form" method="post" action="/horoscopo-semanal">
     <h2><?= $h($t('horoscope.pick_sign')) ?></h2>
     <div class="sign-picker" role="listbox" aria-label="<?= $h($t('horoscope.pick_sign')) ?>">
-      <?php foreach ($signIds as $id): ?>
-        <label class="sign-chip<?= $selected === $id ? ' is-selected' : '' ?>">
-          <input type="radio" name="sign" value="<?= $h($id) ?>" <?= $selected === $id ? 'checked' : '' ?>>
+      <?php foreach ($signIds as $id):
+        $isOn = $selected === $id;
+        ?>
+        <label
+          class="sign-chip<?= $isOn ? ' is-selected' : '' ?>"
+          aria-selected="<?= $isOn ? 'true' : 'false' ?>"
+        >
+          <input type="radio" name="sign" value="<?= $h($id) ?>" <?= $isOn ? 'checked' : '' ?>>
           <span class="sign-chip-glyph" aria-hidden="true"><?= PlanetMeanings::SIGN_GLYPH[$id] ?? '·' ?></span>
           <span class="sign-chip-label"><?= $h(PlanetMeanings::signName($id, $lang)) ?></span>
         </label>

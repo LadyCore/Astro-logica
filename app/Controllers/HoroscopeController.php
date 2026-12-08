@@ -40,7 +40,7 @@ final class HoroscopeController extends Controller
                     usleep(1_100_000);
                 }
 
-                // Provider languages: en/fr/it/hi/ar (no Spanish). Fetch EN, then localize.
+                // Provider languages: en/fr/it/hi/ar (no Spanish). Fetch EN, then force ES localizer.
                 $raw = $astro->getWeeklySignHoroscope((string) $form['sign'], null, 'en');
                 if (!empty($raw['error'])) {
                     $error = is_string($raw['message'] ?? null)
@@ -49,9 +49,12 @@ final class HoroscopeController extends Controller
                 } else {
                     $data = $raw['data'] ?? $raw;
                     if (is_array($data)) {
-                        $localized = (new HoroscopeLocalizer())->localize($data, $this->lang());
+                        $uiLang = $this->lang();
+                        // Weekly product copy is Spanish-first; still honor explicit ?lang=en.
+                        $localizeLang = $uiLang === 'en' ? 'en' : 'es';
+                        $localized = (new HoroscopeLocalizer())->localize($data, $localizeLang);
                         if ($sky !== null) {
-                            $localized = (new LiveSkyAligner())->align($localized, $sky, $this->lang());
+                            $localized = (new LiveSkyAligner())->align($localized, $sky, $localizeLang);
                         }
                         $horoscope = $localized;
                         $period = is_array($localized['period'] ?? null) ? $localized['period'] : null;
