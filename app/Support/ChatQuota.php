@@ -13,7 +13,7 @@ namespace App\Support;
  */
 final class ChatQuota
 {
-    public const FREE_QUERIES = 3;
+    public const FREE_QUERIES = 1;
 
     /** @deprecated Use FREE_QUERIES */
     public const MAX_QUERIES = self::FREE_QUERIES;
@@ -148,13 +148,13 @@ final class ChatQuota
         $email = trim((string) ($pack['contact_email'] ?? 'astro.logica.uge@gmail.com'));
         $queries = max(1, (int) ($pack['queries'] ?? 3));
         $priceUsd = trim((string) ($pack['price_usd'] ?? '1.25'));
-        $priceArs = trim((string) ($pack['price_ars'] ?? '1500'));
+        $priceArs = trim((string) ($pack['price_ars'] ?? '2050'));
         $currency = strtoupper(trim((string) ($pack['currency'] ?? 'ARS')));
         if ($currency === '') {
             $currency = 'ARS';
         }
         if ($priceArs === '' || !is_numeric($priceArs) || (float) $priceArs <= 0) {
-            $priceArs = '1500';
+            $priceArs = '2050';
         }
 
         // Happy path requires Mercado Pago access token. Missing → "pago no disponible".

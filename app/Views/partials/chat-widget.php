@@ -2,6 +2,7 @@
 /**
  * Floating Hosted AI Chat — only after a chart result is visible.
  * Starts closed: astral FAB only; panel opens solely on FAB tap (never auto-open).
+ * Limit / pay / rate prompts use a dismissible page modal (not inside the transcript).
  *
  * @var array<string, mixed>|null $form
  * @var string|null $chartSvg
@@ -123,8 +124,10 @@ $i18nPayload = [
     'loading' => $t('chat.loading'),
     'error' => $t('chat.error'),
     'limit' => $t('chat.limit'),
+    'limit_paid' => $t('chat.limit_paid'),
     'remaining' => $t('chat.remaining'),
     'welcome' => $t($welcomeKey),
+    'notice_close' => $t('chat.notice.close'),
     'pack_title' => $t('chat.pack.title'),
     'pack_lead' => $t('chat.pack.lead'),
     'pack_amount' => $t('chat.pack.amount'),
@@ -135,11 +138,15 @@ $i18nPayload = [
     'pack_loading' => $t('chat.pack.loading'),
     'pack_error' => $t('chat.pack.error'),
     'pack_support' => $t('chat.pack.support'),
+    'rate_title' => $t('chat.rate.title'),
+    'rate_lead' => $t('chat.rate.lead'),
+    'rate_cta' => $t('chat.rate.cta'),
 ];
 $boot = [
     'endpoint' => '/api/chat',
     'pack_endpoint' => '/api/chat/pack',
     'quota_endpoint' => '/api/chat/quota',
+    'sobre_url' => '/sobre',
     'locale' => $lang ?? 'es',
     'profile' => $chatProfile,
     'chart' => $chatChart,
@@ -148,6 +155,7 @@ $boot = [
     'used' => $quota['used'],
     'remaining' => $quota['remaining'],
     'bonus' => (int) ($quota['bonus'] ?? 0),
+    'free' => (int) ($quota['free'] ?? ChatQuota::FREE_QUERIES),
     'pack' => $pack,
     'i18n' => $i18nPayload,
 ];
@@ -198,14 +206,6 @@ $boot = [
     <div class="astro-chat-messages" id="astro-chat-messages" role="log" aria-live="polite"></div>
     <p class="astro-chat-status" id="astro-chat-status" hidden></p>
 
-    <section class="astro-chat-pack" id="astro-chat-pack" hidden aria-live="polite">
-      <h3 class="astro-chat-pack-title" id="astro-chat-pack-title"></h3>
-      <p class="astro-chat-pack-lead" id="astro-chat-pack-lead"></p>
-      <p class="astro-chat-pack-price" id="astro-chat-pack-price"></p>
-      <button type="button" class="astro-chat-pack-cta" id="astro-chat-pack-cta" hidden></button>
-      <p class="astro-chat-pack-hint" id="astro-chat-pack-hint"></p>
-    </section>
-
     <form class="astro-chat-form" id="astro-chat-form">
       <label class="visually-hidden" for="astro-chat-input"><?= htmlspecialchars($t('chat.placeholder'), ENT_QUOTES, 'UTF-8') ?></label>
       <textarea
@@ -222,4 +222,40 @@ $boot = [
     </form>
   </aside>
 </div>
+
+<!-- Page-level dismissible notice (pay / rate) — outside chat transcript -->
+<div id="astro-notice-root" class="astro-notice" hidden>
+  <div class="astro-notice-backdrop" id="astro-notice-backdrop" tabindex="-1"></div>
+  <div
+    class="astro-notice-dialog"
+    id="astro-notice-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="astro-notice-title"
+  >
+    <button
+      type="button"
+      class="astro-notice-close"
+      id="astro-notice-close"
+      aria-label="<?= htmlspecialchars($t('chat.notice.close'), ENT_QUOTES, 'UTF-8') ?>"
+    >
+      <span aria-hidden="true">×</span>
+    </button>
+
+    <div class="astro-notice-panel is-pay" id="astro-notice-pay" hidden>
+      <h2 class="astro-notice-title" id="astro-notice-title"></h2>
+      <p class="astro-notice-lead" id="astro-notice-lead"></p>
+      <p class="astro-notice-price" id="astro-notice-price"></p>
+      <button type="button" class="astro-notice-cta" id="astro-notice-pack-cta" hidden></button>
+      <p class="astro-notice-hint" id="astro-notice-hint"></p>
+    </div>
+
+    <div class="astro-notice-panel is-rate" id="astro-notice-rate" hidden>
+      <h2 class="astro-notice-title" id="astro-notice-rate-title"></h2>
+      <p class="astro-notice-lead" id="astro-notice-rate-lead"></p>
+      <a class="astro-notice-cta is-link" id="astro-notice-rate-cta" href="/sobre"></a>
+    </div>
+  </div>
+</div>
+
 <script src="/assets/js/chat.js" defer></script>

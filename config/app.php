@@ -66,7 +66,7 @@ return [
         'mp_webhook_secret' => (string) $env('MP_WEBHOOK_SECRET', ''),
         'contact_email' => (string) $env('PACK_CONTACT_EMAIL', 'astro.logica.uge@gmail.com'),
         'price_usd' => (string) $env('PACK_PRICE_USD', '1.25'),
-        'price_ars' => (string) $env('PACK_PRICE_ARS', '1500'),
+        'price_ars' => (string) $env('PACK_PRICE_ARS', '2050'),
         'currency' => strtoupper((string) $env('PACK_CURRENCY', 'ARS')),
         'queries' => (int) $env('PACK_QUERIES', 3),
     ],

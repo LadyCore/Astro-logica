@@ -105,6 +105,7 @@ $langSwitchUrl = static function (string $code) use ($lang): string {
       </div>
 
       <a href="/tu-horoscopo" class="nav-link<?= $activeNav === 'horoscopo' ? ' is-active' : '' ?>"><?= htmlspecialchars($t('nav.horoscopo'), ENT_QUOTES, 'UTF-8') ?></a>
+      <a href="/sobre" class="nav-link<?= $activeNav === 'sobre' ? ' is-active' : '' ?>"><?= htmlspecialchars($t('nav.sobre'), ENT_QUOTES, 'UTF-8') ?></a>
     </nav>
 
     <div class="header-actions">

@@ -37,6 +37,12 @@ $routes = [
     'GET /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
     'POST /tu-horoscopo' => [\App\Controllers\HoroscopeController::class, 'index'],
 
+    // Sobre Astro-lógica (about + public reviews)
+    'GET /sobre' => [\App\Controllers\SobreController::class, 'index'],
+    'POST /sobre' => [\App\Controllers\SobreController::class, 'index'],
+    'GET /sobre-astro-logica' => [\App\Controllers\SobreController::class, 'index'],
+    'POST /sobre-astro-logica' => [\App\Controllers\SobreController::class, 'index'],
+
     // Hosted AI Chat proxy (key stays server-side)
     'POST /api/chat' => [\App\Controllers\ChatController::class, 'ask'],
     // Mercado Pago pack: create Checkout Pro preference when free queries are exhausted
