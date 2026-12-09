@@ -82,9 +82,9 @@ Legacy `/desbloquear` redirects here. Payments/quotas live as JSON under `storag
 3. In the MP panel, point the webhook to `https://TU-TUNEL/api/mercadopago/webhook` (topic Payments).
 4. Exhaust the 1 free chat query → pay with a [test card](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro/additional-info/test-cards) → confirm `/pago/resultado` and that chat remaining increases after refresh.
 
-## PDF chart reports (natal / solar / transits)
+## PDF chart reports (natal / solar / transits / synastry / composite)
 
-Carta Astral, Revolución Solar, and Tránsitos download PDFs stamped onto Canva templates (FPDI + TCPDF). Chart wheels come from FreeAstroAPI as SVG and are embedded via `App\Support\ChartSvgEmbedder`.
+Carta Astral, Revolución Solar, Tránsitos, Sinastría, and Carta compuesta download PDFs stamped onto Canva templates (FPDI + TCPDF). Chart wheels come from FreeAstroAPI as SVG and are embedded via `App\Support\ChartSvgEmbedder`.
 
 ### Runtime deps (required on every VM / tunnel)
 
@@ -118,8 +118,10 @@ php scripts/doctor-pdf.php
 | Carta natal | `storage/templates/reporte-cn.pdf` | `config/natal_report.php` | `/carta-astral/pdf` |
 | Revolución solar | `storage/templates/revolucion-solar.pdf` | `config/solar_report.php` | `/revolucion-solar/pdf` |
 | Tránsitos | `storage/templates/transitos.pdf` | `config/transit_report.php` | `/transitos/pdf` |
+| Sinastría | `storage/templates/sinastria.pdf` | `config/synastry_report.php` | `/sinastria/pdf` |
+| Carta compuesta | `storage/templates/carta-compuesta.pdf` | `config/composite_report.php` | `/carta-compuesta/pdf` |
 
-Shared embedder: `app/Support/ChartSvgEmbedder.php`. Services: `NatalReportPdfService`, `SolarReportPdfService`, `TransitReportPdfService`.
+Shared embedder: `app/Support/ChartSvgEmbedder.php`. Services: `NatalReportPdfService`, `SolarReportPdfService`, `TransitReportPdfService`, `RelationshipReportPdfService`.
 
 ## Architecture
 

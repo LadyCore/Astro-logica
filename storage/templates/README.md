@@ -72,3 +72,43 @@ Footer de slogan solo en hojas de contenido (3+):
 
 Si re-exportás desde Canva, reemplazá este archivo y, si hace falta, retocá
 coordenadas en `config/transit_report.php`.
+
+## Sinastría (Canva)
+
+Archivo activo:
+
+```text
+storage/templates/sinastria.pdf
+```
+
+Estructura esperada del export **SINASTRÍA.pdf** (mismos criterios que natal):
+1. Portada Canva (intacta, sin overlays)
+2. Intro “Alquimia de Almas” (intacta)
+3–4. Marcos en blanco para bi-rueda / pareja / aspectos + pulsos
+
+Orden del PDF generado (páginas 1–2 = Canva intacto, sin overlays):
+1–2 Canva · **3 Gráfico + datos de ambas personas** · **4 Lectura de la dinámica + contacto**  
+Footer de slogan solo en hojas de contenido (3+).
+
+Si re-exportás desde Canva, reemplazá este archivo y, si hace falta, retocá
+coordenadas en `config/synastry_report.php`.
+
+## Carta compuesta (Canva)
+
+Archivo activo:
+
+```text
+storage/templates/carta-compuesta.pdf
+```
+
+Estructura esperada del export **CARTA COMPUESTA.pdf** (mismos criterios que natal):
+1. Portada Canva (intacta, sin overlays)
+2. Intro “La Constelación del Vínculo” (intacta)
+3–4. Marcos en blanco para rueda de puntos medios / pareja / interpretación del lazo
+
+Orden del PDF generado (páginas 1–2 = Canva intacto, sin overlays):
+1–2 Canva · **3 Gráfico + datos de ambas personas** · **4 Interpretación del vínculo (Asc→Plutón) + contacto**  
+Footer de slogan solo en hojas de contenido (3+).
+
+Si re-exportás desde Canva, reemplazá este archivo y, si hace falta, retocá
+coordenadas en `config/composite_report.php`.

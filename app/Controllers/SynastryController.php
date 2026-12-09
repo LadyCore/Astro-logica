@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Services\AstroService;
 use App\Services\RelationshipReportPdfService;
 use App\Support\BirthForm;
+use App\Support\ChartSvgEmbedder;
 use App\Support\SynastryMeanings;
 
 final class SynastryController extends Controller
@@ -31,7 +32,10 @@ final class SynastryController extends Controller
         $error = null;
         $astro = new AstroService($this->config);
         $locale = $this->lang();
-        $pdfReady = (new RelationshipReportPdfService($this->config))->isReady();
+        $report = new RelationshipReportPdfService($this->config);
+        $templateReady = $report->synastryTemplateExists();
+        $embedReady = ChartSvgEmbedder::environmentReady();
+        $pdfReady = $templateReady && $embedReady;
 
         if ($submitted) {
             if (!$astro->hasApiKey()) {
@@ -71,13 +75,14 @@ final class SynastryController extends Controller
             'summary' => $summary,
             'error' => $error,
             'apiReady' => $astro->hasApiKey(),
+            'pdfTemplateReady' => $templateReady,
             'pdfReady' => $pdfReady,
             'canDownloadPdf' => $astro->hasApiKey() && $pdfReady,
         ]);
     }
 
     /**
-     * POST /sinastria/pdf — download interpretation PDF (interim content report).
+     * POST /sinastria/pdf — generate & download the synastry report from the Canva template.
      */
     public function pdf(): void
     {
@@ -91,8 +96,12 @@ final class SynastryController extends Controller
             $this->pdfError($this->t('api.missing'), $couple);
             return;
         }
-        if (!$report->isReady()) {
+        if (!$report->synastryTemplateExists()) {
             $this->pdfError($this->t('synastry.pdf_missing'), $couple);
+            return;
+        }
+        if (!ChartSvgEmbedder::environmentReady()) {
+            $this->pdfError($this->t('synastry.pdf_embed_deps'), $couple);
             return;
         }
 
@@ -115,7 +124,16 @@ final class SynastryController extends Controller
             ) {
                 throw new \RuntimeException($this->t('api.chart_missing'));
             }
-            $report->downloadSynastry($couple, $summary, $locale);
+            usleep(1_100_000);
+            $chartSvg = $astro->getSynastryChartSvg($payloadA, $payloadB, 'ivory-ink');
+            if ($chartSvg === null || !str_contains($chartSvg, '<svg')) {
+                usleep(2_000_000);
+                $chartSvg = $astro->getSynastryChartSvg($payloadA, $payloadB, 'ivory-ink');
+            }
+            if ($chartSvg === null || !str_contains($chartSvg, '<svg')) {
+                throw new \RuntimeException($this->t('api.chart_missing'));
+            }
+            $report->downloadSynastry($couple, $summary, $locale, $chartSvg);
             exit;
         } catch (\Throwable $e) {
             $this->pdfError($e->getMessage(), $couple);
@@ -128,7 +146,9 @@ final class SynastryController extends Controller
     private function pdfError(string $message, array $couple): void
     {
         $astro = new AstroService($this->config);
-        $pdfReady = (new RelationshipReportPdfService($this->config))->isReady();
+        $report = new RelationshipReportPdfService($this->config);
+        $templateReady = $report->synastryTemplateExists();
+        $pdfReady = $templateReady && ChartSvgEmbedder::environmentReady();
         $this->view('cartas/sinastria', [
             'title' => $this->t('synastry.title'),
             'pageClass' => 'page-cartas page-sinastria',
@@ -140,6 +160,7 @@ final class SynastryController extends Controller
             'summary' => ['scores' => [], 'archetype' => null, 'aspects' => []],
             'error' => $message,
             'apiReady' => $astro->hasApiKey(),
+            'pdfTemplateReady' => $templateReady,
             'pdfReady' => $pdfReady,
             'canDownloadPdf' => false,
         ], 422);
