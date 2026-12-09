@@ -4,6 +4,7 @@
 /** @var string|null $sectionTitle */
 /** @var string $lang */
 /** @var callable(string, array=): string $t */
+/** @var null|callable(\App\Models\PlanetPosition, string): string $noteForBody */
 
 use App\Support\PlanetMeanings;
 
@@ -13,6 +14,7 @@ $lang = $lang ?? 'es';
 $t = $t ?? static fn (string $key, array $replace = []): string => $key;
 $sectionTitle = $sectionTitle ?? $t('interp.default_title');
 $interpLead = $interpLeadOverride ?? $t('interp.lead');
+$noteForBody = $noteForBody ?? static fn (\App\Models\PlanetPosition $body, string $locale): string => PlanetMeanings::forBody($body, $locale);
 
 if ($primaryBodies === [] && $secondaryBodies === []) {
     return;
@@ -23,12 +25,12 @@ $outerIds = array_fill_keys(PlanetMeanings::SECONDARY_IDS, true);
 // from splitting primary vs outer into two grids.
 $allBodies = array_merge($primaryBodies, $secondaryBodies);
 
-$renderCard = static function (\App\Models\PlanetPosition $body) use ($lang, $outerIds): void {
+$renderCard = static function (\App\Models\PlanetPosition $body) use ($lang, $outerIds, $noteForBody): void {
     $bid = strtolower($body->id);
     $sid = strtolower($body->signId);
     $name = PlanetMeanings::bodyName($bid, $lang);
     $signName = PlanetMeanings::signName($sid, $lang);
-    $note = PlanetMeanings::forBody($body, $lang);
+    $note = $noteForBody($body, $lang);
     $isAngle = $bid === 'asc';
     $isOuter = isset($outerIds[$bid]);
     $classes = 'planet-card';

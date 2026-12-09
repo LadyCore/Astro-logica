@@ -103,4 +103,10 @@ return [
 
     // Transits PDF overlay layout (Canva template + stamp coordinates).
     'transit_report' => require __DIR__ . '/transit_report.php',
+
+    // Synastry PDF overlay layout (Canva template + stamp coordinates).
+    'synastry_report' => require __DIR__ . '/synastry_report.php',
+
+    // Composite PDF overlay layout (Canva template + stamp coordinates).
+    'composite_report' => require __DIR__ . '/composite_report.php',
 ];

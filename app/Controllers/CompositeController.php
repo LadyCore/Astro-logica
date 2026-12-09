@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Services\AstroService;
 use App\Services\RelationshipReportPdfService;
 use App\Support\BirthForm;
+use App\Support\ChartSvgEmbedder;
 use App\Support\CompositeMidpoints;
 
 final class CompositeController extends Controller
@@ -28,7 +29,10 @@ final class CompositeController extends Controller
         $error = null;
         $astro = new AstroService($this->config);
         $locale = $this->lang();
-        $pdfReady = (new RelationshipReportPdfService($this->config))->isReady();
+        $report = new RelationshipReportPdfService($this->config);
+        $templateReady = $report->compositeTemplateExists();
+        $embedReady = ChartSvgEmbedder::environmentReady();
+        $pdfReady = $templateReady && $embedReady;
 
         if ($submitted) {
             if (!$astro->hasApiKey()) {
@@ -75,13 +79,14 @@ final class CompositeController extends Controller
             'secondaryBodies' => $secondaryBodies,
             'error' => $error,
             'apiReady' => $astro->hasApiKey(),
+            'pdfTemplateReady' => $templateReady,
             'pdfReady' => $pdfReady,
             'canDownloadPdf' => $astro->hasApiKey() && $pdfReady,
         ]);
     }
 
     /**
-     * POST /carta-compuesta/pdf — download midpoint interpretation PDF.
+     * POST /carta-compuesta/pdf — generate & download the composite report from the Canva template.
      */
     public function pdf(): void
     {
@@ -95,8 +100,12 @@ final class CompositeController extends Controller
             $this->pdfError($this->t('api.missing'), $couple);
             return;
         }
-        if (!$report->isReady()) {
+        if (!$report->compositeTemplateExists()) {
             $this->pdfError($this->t('composite.pdf_missing'), $couple);
+            return;
+        }
+        if (!ChartSvgEmbedder::environmentReady()) {
+            $this->pdfError($this->t('composite.pdf_embed_deps'), $couple);
             return;
         }
 
@@ -120,7 +129,16 @@ final class CompositeController extends Controller
             if ($ordered === []) {
                 throw new \RuntimeException($this->t('api.chart_missing'));
             }
-            $report->downloadComposite($couple, $ordered, $locale);
+            usleep(1_100_000);
+            $chartSvg = $astro->getCompositeChartSvg($payloadA, $payloadB, 'ivory-ink');
+            if ($chartSvg === null || !str_contains($chartSvg, '<svg')) {
+                usleep(2_000_000);
+                $chartSvg = $astro->getCompositeChartSvg($payloadA, $payloadB, 'ivory-ink');
+            }
+            if ($chartSvg === null || !str_contains($chartSvg, '<svg')) {
+                throw new \RuntimeException($this->t('api.chart_missing'));
+            }
+            $report->downloadComposite($couple, $ordered, $locale, $chartSvg);
             exit;
         } catch (\Throwable $e) {
             $this->pdfError($e->getMessage(), $couple);
@@ -133,7 +151,9 @@ final class CompositeController extends Controller
     private function pdfError(string $message, array $couple): void
     {
         $astro = new AstroService($this->config);
-        $pdfReady = (new RelationshipReportPdfService($this->config))->isReady();
+        $report = new RelationshipReportPdfService($this->config);
+        $templateReady = $report->compositeTemplateExists();
+        $pdfReady = $templateReady && ChartSvgEmbedder::environmentReady();
         $this->view('cartas/carta-compuesta', [
             'title' => $this->t('composite.title'),
             'pageClass' => 'page-cartas page-carta-compuesta',
@@ -146,6 +166,7 @@ final class CompositeController extends Controller
             'secondaryBodies' => [],
             'error' => $message,
             'apiReady' => $astro->hasApiKey(),
+            'pdfTemplateReady' => $templateReady,
             'pdfReady' => $pdfReady,
             'canDownloadPdf' => false,
         ], 422);

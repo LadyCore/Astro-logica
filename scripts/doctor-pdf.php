@@ -52,6 +52,8 @@ $templates = [
     'reporte-cn.pdf' => $root . '/storage/templates/reporte-cn.pdf',
     'revolucion-solar.pdf' => $root . '/storage/templates/revolucion-solar.pdf',
     'transitos.pdf' => $root . '/storage/templates/transitos.pdf',
+    'sinastria.pdf' => $root . '/storage/templates/sinastria.pdf',
+    'carta-compuesta.pdf' => $root . '/storage/templates/carta-compuesta.pdf',
 ];
 foreach ($templates as $label => $path) {
     echo 'template ' . $label . ': ' . $yes(is_readable($path)) . "\n";
