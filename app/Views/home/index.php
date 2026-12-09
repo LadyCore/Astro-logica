@@ -183,9 +183,6 @@ $interpFor = static function ($body) use ($interpretations): string {
     </div>
     <div class="home-teaser-copy">
       <p><?= htmlspecialchars($phaseBlurb, ENT_QUOTES, 'UTF-8') ?></p>
-      <a class="home-teaser-link" href="/hoy" aria-label="Ver el cielo de hoy">
-        <span aria-hidden="true">→</span>
-      </a>
     </div>
   </section>
 
