@@ -43,6 +43,10 @@ When the **1 free** chat query for a person is used up, a dismissible page popup
 | `MP_WEBHOOK_SECRET` | Optional secret to validate `x-signature` on webhooks |
 | `UNLOCK_TOKEN` | Emergency admin key for `/admin/desbloquear` (never commit the real value) |
 | `PACK_CONTACT_EMAIL` | Default `astro.logica.uge@gmail.com` (support copy only) |
+| `FEEDBACK_TO_EMAIL` | Inbox for visitor bug/suggestion form (default = `PACK_CONTACT_EMAIL`) |
+| `MAIL_DRIVER` / `MAIL_MAILER` | `mail` (PHP `mail()`), `smtp`, or `log` (local file sink) |
+| `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `MAIL_ENCRYPTION` | Hostinger SMTP when `MAIL_DRIVER=smtp` (e.g. `smtp.hostinger.com`, `465`+`ssl` or `587`+`tls`) |
+| `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | From header for feedback emails |
 | `PACK_PRICE_USD` | Required anchor (default `1.25`). Charged ARS = `round(dólar oficial × USD)` |
 | `PACK_PRICE_ARS` | Optional fallback only if FX fetch + cache both fail (default `2050`) |
 | `PACK_FX_CACHE_SECONDS` | FX cache TTL for dolarapi.com oficial (default `1800` = 30 min) |

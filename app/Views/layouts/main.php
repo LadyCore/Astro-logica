@@ -161,6 +161,8 @@ $langSwitchUrl = static function (string $code) use ($lang): string {
     <p><strong>Astro-lógica</strong> · <?= htmlspecialchars($tagline, ENT_QUOTES, 'UTF-8') ?></p>
   </footer>
 
+  <?php require dirname(__DIR__) . '/partials/feedback-widget.php'; ?>
+
   <script src="/assets/js/app.js" defer></script>
 </body>
 </html>

@@ -80,6 +80,21 @@ return [
         'fx_cache_seconds' => (int) $env('PACK_FX_CACHE_SECONDS', 1800),
     ],
 
+    // Visitor feedback emails (bugs / suggestions). Default inbox matches PACK_CONTACT_EMAIL.
+    'feedback_mail' => [
+        // mail = PHP mail(); smtp = Hostinger SMTP (or any SMTP) via env below.
+        'driver' => strtolower((string) $env('MAIL_DRIVER', $env('MAIL_MAILER', 'mail'))),
+        'to' => (string) $env('FEEDBACK_TO_EMAIL', $env('PACK_CONTACT_EMAIL', 'astro.logica.uge@gmail.com')),
+        'from_address' => (string) $env('MAIL_FROM_ADDRESS', 'noreply@astro-logica.local'),
+        'from_name' => (string) $env('MAIL_FROM_NAME', 'Astro-lógica'),
+        'host' => (string) $env('MAIL_HOST', ''),
+        'port' => (int) $env('MAIL_PORT', 587),
+        'username' => (string) $env('MAIL_USERNAME', ''),
+        'password' => (string) $env('MAIL_PASSWORD', ''),
+        'encryption' => strtolower((string) $env('MAIL_ENCRYPTION', 'tls')), // tls | ssl | (empty)
+        'timeout' => (int) $env('MAIL_TIMEOUT', 20),
+    ],
+
     // Natal PDF overlay layout (Canva template + stamp coordinates).
     'natal_report' => require __DIR__ . '/natal_report.php',
 
