@@ -1784,9 +1784,6 @@ body.page-home #main {
 }
 
 .home-teaser-copy {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 1rem;
   align-items: center;
 }
 
@@ -1794,23 +1791,6 @@ body.page-home #main {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.95rem;
-}
-
-.home-teaser-link {
-  width: 2.6rem;
-  height: 2.6rem;
-  border-radius: 50%;
-  border: 1px solid var(--gold-line);
-  display: grid;
-  place-items: center;
-  color: var(--gold-bright);
-  font-size: 1.15rem;
-  transition: background 0.25s var(--ease), border-color 0.25s var(--ease);
-}
-
-.home-teaser-link:hover {
-  background: var(--gold-soft);
-  border-color: var(--gold);
 }
 
 .home-section-head {
@@ -2040,7 +2020,6 @@ body.page-home #main {
   }
 
   .home-teaser-copy {
-    grid-template-columns: 1fr;
     justify-items: center;
   }
 
