@@ -55,6 +55,9 @@ $routes = [
     'GET /sobre-astro-logica' => [\App\Controllers\SobreController::class, 'index'],
     'POST /sobre-astro-logica' => [\App\Controllers\SobreController::class, 'index'],
 
+    // Visitor feedback (bug / suggestion) → email
+    'POST /api/feedback' => [\App\Controllers\FeedbackController::class, 'submit'],
+
     // Hosted AI Chat proxy (key stays server-side)
     'POST /api/chat' => [\App\Controllers\ChatController::class, 'ask'],
     // Mercado Pago pack: create Checkout Pro preference when free queries are exhausted
