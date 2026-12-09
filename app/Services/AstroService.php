@@ -980,17 +980,30 @@ final class AstroService
                 }
             }
 
-            // Day cards: drop the shared element-lens opener (kept on the weekly panorama).
+            // Day cards: keep English source for structured ID extraction only (Spanish author rewrites).
             $dayText = $this->stripDailySkyLensOpener($text);
             if ($dayText === '') {
                 $dayText = $text;
             }
 
+            $scoreFactors = is_array($dayData['score_factors'] ?? null)
+                ? $dayData['score_factors']
+                : [];
+            $structured = $this->extractWeeklyDayStructure(
+                $dayText,
+                $scores,
+                $scoreFactors,
+                $sign
+            );
+
             $days[] = [
                 'date' => $date,
                 'weekday' => strtolower($weekday),
                 'scores' => $scores,
+                'structured' => $structured,
+                'score_factors' => $scoreFactors,
                 'content' => [
+                    // English retained only as parse source; WeeklySpanishAuthor replaces for ES UI.
                     'text' => $dayText,
                     'theme' => (string) ($content['theme'] ?? ''),
                     'love' => (string) ($content['love'] ?? ''),
@@ -998,6 +1011,7 @@ final class AstroService
                     'money' => (string) ($content['money'] ?? ''),
                     'health' => (string) ($content['health'] ?? ''),
                     'supporting_insights' => $dayInsights,
+                    'keywords' => is_array($content['keywords'] ?? null) ? $content['keywords'] : [],
                 ],
                 'lucky' => $lucky,
             ];
@@ -1048,24 +1062,7 @@ final class AstroService
             $insights = array_keys($pick);
         }
 
-        // Day cards: prefer a short insight line over the full daily overview.
-        foreach ($days as $i => $day) {
-            $dayContent = is_array($day['content'] ?? null) ? $day['content'] : [];
-            $short = '';
-            foreach (['love', 'career', 'money', 'health'] as $area) {
-                $bit = trim((string) ($dayContent[$area] ?? ''));
-                if ($bit !== '') {
-                    $short = $bit;
-                    break;
-                }
-            }
-            if ($short === '' && !empty($dayContent['supporting_insights'][0]) && is_string($dayContent['supporting_insights'][0])) {
-                $short = trim((string) $dayContent['supporting_insights'][0]);
-            }
-            if ($short !== '') {
-                $days[$i]['content']['text'] = $short;
-            }
-        }
+        // Day cards keep full daily text as English parse source; ES UI never renders it raw.
 
         $payload = [
             'meta' => [
@@ -1578,6 +1575,128 @@ final class AstroService
     private function appTimezone(): string
     {
         return (string) ($this->config['timezone'] ?? 'America/Argentina/Buenos_Aires');
+    }
+
+    /**
+     * Extract planet id / house / life-area focus from FreeAstroAPI English (IDs only).
+     * User-facing Spanish is authored later — never paste theme/method free text.
+     *
+     * @param array<string, mixed> $scores
+     * @param list<mixed> $scoreFactors
+     * @return array{planet_id:?string,house:?int,focus:string,kind:string,condition:?string,score:int}
+     */
+    private function extractWeeklyDayStructure(
+        string $englishText,
+        array $scores,
+        array $scoreFactors,
+        string $sign,
+    ): array {
+        $focus = 'health';
+        $best = -1.0;
+        foreach (['love', 'career', 'money', 'health'] as $key) {
+            if (isset($scores[$key]) && is_numeric($scores[$key]) && (float) $scores[$key] > $best) {
+                $best = (float) $scores[$key];
+                $focus = $key;
+            }
+        }
+        $score = (int) ($scores[$focus] ?? $scores['overall'] ?? 50);
+
+        $blob = $englishText;
+        foreach ($scoreFactors as $factor) {
+            if (!is_array($factor)) {
+                continue;
+            }
+            $dim = strtolower((string) ($factor['dimension'] ?? ''));
+            if ($dim !== '' && $dim !== 'overall' && $dim === $focus) {
+                $reason = is_array($factor['reason'] ?? null) ? $factor['reason'] : [];
+                foreach (['main', 'secondary'] as $rk) {
+                    if (!empty($reason[$rk]) && is_string($reason[$rk])) {
+                        $blob .= ' ' . $reason[$rk];
+                    }
+                }
+            }
+        }
+
+        $planetId = null;
+        $house = null;
+        $kind = 'score_led';
+        $condition = null;
+
+        if (preg_match(
+            '/\b(?:Your ruler\s+)?([A-Za-z]+)\s+is in a\s+(supportive|challenging)\s+condition from the\s+(\d+)(?:st|nd|rd|th)\s+house,\s+shaping today\'?s\s+([a-z]+)\s+direction/i',
+            $blob,
+            $m
+        )) {
+            $planetId = $this->normalizePlanetIdToken($m[1]);
+            $condition = strtolower($m[2]);
+            $house = (int) $m[3];
+            $focus = $this->normalizeFocusToken($m[4], $focus);
+            $kind = $condition === 'supportive' ? 'ruler_support' : 'ruler_challenging';
+        } elseif (preg_match(
+            '/\b([A-Za-z]+)\s+activating your\s+(\d+)(?:st|nd|rd|th)\s+house\s+prioritizes/i',
+            $blob,
+            $m
+        )) {
+            $planetId = $this->normalizePlanetIdToken($m[1]);
+            $house = (int) $m[2];
+            $kind = 'planet_activate';
+            if (preg_match('/\bCenter your decisions on\s+([a-z]+)\b/i', $blob, $fm)) {
+                $focus = $this->normalizeFocusToken($fm[1], $focus);
+            }
+        } elseif (preg_match('/\bCenter your decisions on\s+([a-z]+)\b/i', $blob, $fm)) {
+            $focus = $this->normalizeFocusToken($fm[1], $focus);
+            $kind = 'focus_led';
+        }
+
+        if ($planetId === null && preg_match(
+            '/\b(Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Uranus|Neptune|Pluto)\b/i',
+            $blob,
+            $pm
+        )) {
+            $planetId = $this->normalizePlanetIdToken($pm[1]);
+            if ($kind === 'score_led') {
+                $kind = 'planet_mention';
+            }
+        }
+        if ($house === null && preg_match('/\b(\d+)(?:st|nd|rd|th)\s+house\b/i', $blob, $hm)) {
+            $house = (int) $hm[1];
+        }
+        if ($house !== null && ($house < 1 || $house > 12)) {
+            $house = null;
+        }
+
+        return [
+            'planet_id' => $planetId,
+            'house' => $house,
+            'focus' => $focus,
+            'kind' => $kind,
+            'condition' => $condition,
+            'score' => $score,
+            'sign' => $sign,
+        ];
+    }
+
+    private function normalizePlanetIdToken(string $raw): ?string
+    {
+        $key = strtolower(trim($raw));
+        $map = [
+            'sun' => 'sun', 'moon' => 'moon', 'mercury' => 'mercury', 'venus' => 'venus',
+            'mars' => 'mars', 'jupiter' => 'jupiter', 'saturn' => 'saturn',
+            'uranus' => 'uranus', 'neptune' => 'neptune', 'pluto' => 'pluto',
+        ];
+
+        return $map[$key] ?? null;
+    }
+
+    private function normalizeFocusToken(string $raw, string $fallback): string
+    {
+        $key = strtolower(trim($raw));
+        $map = [
+            'love' => 'love', 'career' => 'career', 'work' => 'career',
+            'money' => 'money', 'finances' => 'money', 'health' => 'health',
+        ];
+
+        return $map[$key] ?? $fallback;
     }
 
     /**

@@ -26,6 +26,11 @@ final class HoroscopeLocalizer
             return $data;
         }
 
+        // Weekly (sign or personal): author Spanish from planet/house/focus/score — never paste API English.
+        if ($this->isWeeklyPayload($data)) {
+            return (new WeeklySpanishAuthor())->author($data);
+        }
+
         if (isset($data['content']) && is_array($data['content'])) {
             $data['content'] = $this->localizeContent($data['content']);
         }
@@ -53,6 +58,30 @@ final class HoroscopeLocalizer
         $data = $this->dedupeSkyLensOpeners($data);
         // Collapse FreeAstroAPI skeleton + rotate openings so Mon≠Sat / Tue≠Thu clones.
         return $this->diversifyDayCardCopy($data);
+    }
+
+    /**
+     * Weekly-by-sign and weekly-personal payloads carry day cards; those must not rely on EN→ES paste.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function isWeeklyPayload(array $data): bool
+    {
+        if (isset($data['days']) && is_array($data['days']) && $data['days'] !== []) {
+            return true;
+        }
+        if (
+            isset($data['personal']) && is_array($data['personal'])
+            && isset($data['personal']['days']) && is_array($data['personal']['days'])
+            && $data['personal']['days'] !== []
+        ) {
+            return true;
+        }
+        if (isset($data['period']) && is_array($data['period'])) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
