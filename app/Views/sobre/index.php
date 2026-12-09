@@ -1,6 +1,6 @@
 <?php
 /**
- * Sobre Astro-lógica — about placeholder + public reviews.
+ * Sobre Astro-lógica — Euge bio + portrait + public reviews.
  *
  * @var list<array{id:string, stars:int, text:string, name:string, created_at:int}> $reviews
  * @var string|null $flash
@@ -45,6 +45,15 @@ $formatDate = static function (int $ts) use ($isEs): string {
         return '';
     }
 };
+
+$bioParagraphs = [
+    $t('sobre.bio.p1'),
+    $t('sobre.bio.p2'),
+    $t('sobre.bio.p3'),
+    $t('sobre.bio.p4'),
+    $t('sobre.bio.p5'),
+    $t('sobre.bio.p6'),
+];
 ?>
 <section class="sobre-page">
   <header class="feature-hero sobre-hero">
@@ -54,9 +63,22 @@ $formatDate = static function (int $ts) use ($isEs): string {
   </header>
 
   <article class="sobre-about">
-    <h2 class="sobre-section-title"><?= htmlspecialchars($t('sobre.about_title'), ENT_QUOTES, 'UTF-8') ?></h2>
-    <p class="sobre-about-body"><?= htmlspecialchars($t('sobre.about_body'), ENT_QUOTES, 'UTF-8') ?></p>
-    <p class="sobre-about-note"><?= htmlspecialchars($t('sobre.about_note'), ENT_QUOTES, 'UTF-8') ?></p>
+    <figure class="sobre-portrait">
+      <img
+        src="/assets/img/euge-portrait.jpg"
+        alt="<?= htmlspecialchars($t('sobre.portrait_alt'), ENT_QUOTES, 'UTF-8') ?>"
+        width="640"
+        height="800"
+        loading="eager"
+        decoding="async"
+      >
+    </figure>
+    <div class="sobre-bio">
+      <?php foreach ($bioParagraphs as $paragraph): ?>
+        <p class="sobre-about-body"><?= htmlspecialchars($paragraph, ENT_QUOTES, 'UTF-8') ?></p>
+      <?php endforeach; ?>
+      <p class="sobre-about-closing"><?= htmlspecialchars($t('sobre.bio.closing'), ENT_QUOTES, 'UTF-8') ?></p>
+    </div>
   </article>
 
   <section class="sobre-reviews" aria-labelledby="sobre-reviews-heading">
