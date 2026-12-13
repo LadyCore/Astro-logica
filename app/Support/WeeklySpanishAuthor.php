@@ -468,7 +468,8 @@ final class WeeklySpanishAuthor
         }
 
         if ($planet !== null && $house !== null) {
-            return "Esta semana {$signName} se mueve con acento en {$topLabel} y {$secondLabel}. "
+            return 'Esta semana ' . $signName . ' se mueve con acento en '
+                . SpanishConjunction::joinY($topLabel, $secondLabel) . '. '
                 . "{$planet} desde la casa {$house} marca el tono — {$tone}. "
                 . 'Avanzá con gestos concretos, sin comprar humo.';
         }

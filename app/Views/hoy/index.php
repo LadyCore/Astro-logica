@@ -60,37 +60,10 @@ $phaseQuotes = [
 ];
 $phaseQuote = $phaseQuotes[$phase->slug] ?? 'Escucha el cielo. Tu brújula ya sabe el camino.';
 
-$phaseBlurbs = [
-    'new-moon' => 'Un cielo de comienzos. La Luna invita a plantar intenciones con calma y honestidad.',
-    'waxing-crescent' => 'La Luna crece y invita a nutrir lo sensible: emociones, hogar y vínculos que sostienen.',
-    'first-quarter' => 'Tensión creativa: decide, ajusta el rumbo y da el siguiente paso con coraje sereno.',
-    'waxing-gibbous' => 'Afiná detalles. El cielo favorece la paciencia y el pulido de lo que ya está en marcha.',
-    'full-moon' => 'Culminación y revelación. Lo oculto se hace visible; celebra y suelta con lucidez.',
-    'waning-gibbous' => 'Tiempo de integrar aprendizajes y ofrecer lo aprendido con generosidad.',
-    'last-quarter' => 'Revisión y cierre. Distingue qué conservar y qué dejar atrás.',
-    'waning-crescent' => 'Recogimiento sagrado. Descansa, sueña y prepara el próximo ciclo.',
-];
-
 $moonBody = $sky->body('Moon');
 $moonSignId = $moonBody ? strtolower($moonBody->signId) : 'cancer';
 $moonSignName = $signEs[$moonSignId] ?? ($moonBody->sign ?? 'Cáncer');
-$phaseBlurb = ($phaseBlurbs[$phase->slug] ?? 'La Luna marca el pulso emocional del día.')
-    . ' Luna en ' . $moonSignName . ': ' .
-    match ($moonSignId) {
-        'aries' => 'impulso vital y coraje limpio.',
-        'taurus' => 'placeres simples y constancia sensual.',
-        'gemini' => 'curiosidad, palabras y conexiones ágiles.',
-        'cancer' => 'cuidado, memoria afectiva y nido interior.',
-        'leo' => 'brillo creativo y generosidad del corazón.',
-        'virgo' => 'orden amoroso y atención a lo pequeño.',
-        'libra' => 'belleza, diálogo y equilibrios delicados.',
-        'scorpio' => 'intensidad, verdad profunda y transformación.',
-        'sagittarius' => 'fe expansiva y sed de horizonte.',
-        'capricorn' => 'estructura, ambición serena y madurez.',
-        'aquarius' => 'visión colectiva e independencia lúcida.',
-        'pisces' => 'sueño, empatía y disolución creativa.',
-        default => 'escuchá el matiz del signo.',
-    };
+$phaseBlurb = \App\Support\LunarPhaseCopy::fullBlurb($phase->slug, $moonSignId, $moonSignName);
 
 $interpretations = [
     'sun' => [
