@@ -46,6 +46,8 @@ final class ChatController extends Controller
 
         $quota = ChatQuota::status($fingerprint, $personName);
         $pack = ChatQuota::packPublicConfig($this->config);
+        // Products tab may buy a pack before free queries run out.
+        $advancePurchase = !empty($body['advance_purchase']);
 
         if (!$pack['enabled']) {
             $this->json(503, [
@@ -58,8 +60,19 @@ final class ChatController extends Controller
             return;
         }
 
-        // Already has credits (e.g. just paid) — no new checkout.
-        if (!$quota['limited']) {
+        if ($advancePurchase && ($quota['person_key'] === '' || $quota['person_key'] === 'anon')) {
+            $this->json(422, [
+                'error' => true,
+                'code' => 'person_name_required',
+                'message' => $this->t('productos.chat.name_required'),
+                'quota' => $this->quotaPayload($quota),
+                'pack' => $pack,
+            ]);
+            return;
+        }
+
+        // Already has credits (e.g. just paid) — no new checkout, unless buying from Productos.
+        if (!$quota['limited'] && !$advancePurchase) {
             $this->json(200, [
                 'checkout_url' => null,
                 'status' => 'ok',
