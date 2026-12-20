@@ -169,10 +169,11 @@ $boot = [
           <div class="weekly-days-grid">
             <?php foreach ($days as $day):
               if (!is_array($day)) continue;
+              $dayContent = is_array($day['content'] ?? null) ? $day['content'] : [];
+              $dayText = (string) ($dayContent['text'] ?? '');
               $dayScores = is_array($day['scores'] ?? null) ? $day['scores'] : [];
               $weekday = (string) ($day['weekday_label'] ?? $day['weekday'] ?? '');
               $date = (string) ($day['date'] ?? '');
-              $areas = is_array($day['focus_areas'] ?? null) ? $day['focus_areas'] : [];
               ?>
               <article class="weekly-day-card">
                 <header class="weekly-day-head">
@@ -184,8 +185,8 @@ $boot = [
                 <?php if (isset($dayScores['overall'])): ?>
                   <p class="weekly-day-score"><?= $h($t('horoscope.score.overall')) ?> · <?= (int) $dayScores['overall'] ?></p>
                 <?php endif; ?>
-                <?php if ($areas !== []): ?>
-                  <p class="weekly-day-text"><?= $h(implode(' · ', array_map('strval', $areas))) ?></p>
+                <?php if ($dayText !== ''): ?>
+                  <p class="weekly-day-text"><?= nl2br($h($dayText)) ?></p>
                 <?php endif; ?>
               </article>
             <?php endforeach; ?>
