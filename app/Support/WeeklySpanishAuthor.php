@@ -140,6 +140,17 @@ final class WeeklySpanishAuthor
             '/\bTrine\b/u',
             '/\bSquare\b/u',
             '/\bSextile\b/u',
+            // Personalized weekly theme chips (never paste into ES day cards).
+            '/\bGrowth\s*&\s*Opportunity\b/iu',
+            '/\bDaily Climate\b/iu',
+            '/\bMind\s*&\s*Decisions\b/iu',
+            '/\bHealth\s*&\s*Recovery\b/iu',
+            '/\bResources\s*&\s*Money\b/iu',
+            '/\bRelationships\s*&\s*Bonds\b/iu',
+            '/\bAction\s*&\s*Energy\b/iu',
+            '/\bStructure\s*&\s*Career\b/iu',
+            '/\bBackground Themes\b/iu',
+            '/\bTransit Yod\b/iu',
         ];
     }
 
@@ -195,6 +206,8 @@ final class WeeklySpanishAuthor
             }
             $day['content']['supporting_insights'] = [];
             $day['structured'] = $facts;
+            // Personal weekly API ships English theme chips here; never leave them for the view.
+            $day['focus_areas'] = [];
             if (isset($day['lucky']) && is_array($day['lucky'])) {
                 $day['lucky'] = $this->luckyEs($day['lucky']);
             }
@@ -234,10 +247,203 @@ final class WeeklySpanishAuthor
             }
         }
 
+        // Personalized weekly days have no English prose; planet/house come from transits + scores.
+        $personal = $this->extractPersonalDayFacts($day, $focus, $score);
+        if ($personal !== null) {
+            return $personal;
+        }
+
         $raw = $this->dayEnglishBlob($day);
         $parsed = $this->parseEnglishStructure($raw, $focus, $score);
 
         return $parsed;
+    }
+
+    /**
+     * Structured facts from POST /api/v3/horoscope/weekly/personal day slices.
+     * Uses transit planet IDs, optional house, score-led focus — never focus_areas English.
+     *
+     * @param array<string, mixed> $day
+     * @return array{planet_id:?string,house:?int,focus:string,kind:string,condition:?string,score:int}|null
+     */
+    private function extractPersonalDayFacts(array $day, string $fallbackFocus, int $score): ?array
+    {
+        $hasPersonalShape = isset($day['transits_top'])
+            || isset($day['day_context'])
+            || (isset($day['focus_areas']) && is_array($day['focus_areas']) && !isset($day['content']['text']));
+        if (!$hasPersonalShape) {
+            return null;
+        }
+
+        // Prefer day scores (same as sign weekly). Theme chips only fill in if scores are missing.
+        $focus = $fallbackFocus;
+        $scores = is_array($day['scores'] ?? null) ? $day['scores'] : [];
+        $hasScoreFocus = false;
+        foreach (self::FOCUS_KEYS as $key) {
+            if (isset($scores[$key]) && is_numeric($scores[$key])) {
+                $hasScoreFocus = true;
+                break;
+            }
+        }
+        if (!$hasScoreFocus) {
+            $focus = $this->focusFromPersonalAreas(
+                is_array($day['focus_areas'] ?? null) ? $day['focus_areas'] : [],
+                $fallbackFocus
+            );
+        }
+        $planetId = null;
+        $house = null;
+        if (isset($day['house']) && is_numeric($day['house'])) {
+            $house = (int) $day['house'];
+        }
+
+        $best = $this->pickPersonalTransit($day);
+        if ($best !== null) {
+            $planetId = $this->normalizePlanetId($this->transitPlanetToken($best));
+            if ($house === null) {
+                $house = $this->transitHouse($best);
+            }
+        }
+
+        if ($house !== null && ($house < 1 || $house > 12)) {
+            $house = null;
+        }
+
+        // Leave condition unset so personal transits never reuse "tu regente" sign-weekly templates.
+        $kind = $planetId !== null ? 'planet_mention' : 'score_led';
+
+        return [
+            'planet_id' => $planetId,
+            'house' => $house,
+            'focus' => $focus,
+            'kind' => $kind,
+            'condition' => null,
+            'score' => $score,
+        ];
+    }
+
+    /**
+     * Prefer a day-exact transit, then the highest-scoring transit_top / active window.
+     *
+     * @param array<string, mixed> $day
+     * @return array<string, mixed>|null
+     */
+    private function pickPersonalTransit(array $day): ?array
+    {
+        $candidates = [];
+        if (is_array($day['transits_top'] ?? null)) {
+            foreach ($day['transits_top'] as $tr) {
+                if (is_array($tr)) {
+                    $candidates[] = $tr;
+                }
+            }
+        }
+        $windows = is_array($day['day_context']['active_windows'] ?? null)
+            ? $day['day_context']['active_windows']
+            : [];
+        foreach ($windows as $win) {
+            if (!is_array($win)) {
+                continue;
+            }
+            $candidates[] = [
+                'transit_planet' => ['key' => (string) ($win['transit_planet'] ?? '')],
+                'natal_planet' => ['key' => (string) ($win['natal_point'] ?? '')],
+                'aspect' => ['key' => (string) ($win['aspect_type'] ?? '')],
+                'score' => 0,
+                'exact_hits' => is_array($win['exact_hits'] ?? null) ? $win['exact_hits'] : [],
+                'house' => $win['house'] ?? $win['natal_house'] ?? null,
+            ];
+        }
+        if ($candidates === []) {
+            return null;
+        }
+
+        usort($candidates, static function (array $a, array $b): int {
+            $aExact = is_array($a['exact_hits'] ?? null) && $a['exact_hits'] !== [] ? 1 : 0;
+            $bExact = is_array($b['exact_hits'] ?? null) && $b['exact_hits'] !== [] ? 1 : 0;
+            if ($aExact !== $bExact) {
+                return $bExact <=> $aExact;
+            }
+            $aScore = isset($a['score']) && is_numeric($a['score']) ? (float) $a['score'] : 0.0;
+            $bScore = isset($b['score']) && is_numeric($b['score']) ? (float) $b['score'] : 0.0;
+
+            return $bScore <=> $aScore;
+        });
+
+        return $candidates[0];
+    }
+
+    /**
+     * @param array<string, mixed> $transit
+     */
+    private function transitPlanetToken(array $transit): string
+    {
+        $planet = $transit['transit_planet'] ?? null;
+        if (is_array($planet)) {
+            $key = (string) ($planet['key'] ?? $planet['label'] ?? '');
+            if ($key !== '') {
+                return $key;
+            }
+        }
+        if (is_string($planet) && $planet !== '') {
+            return $planet;
+        }
+
+        return (string) ($transit['planet'] ?? $transit['planet_id'] ?? '');
+    }
+
+    /**
+     * @param array<string, mixed> $transit
+     */
+    private function transitHouse(array $transit): ?int
+    {
+        foreach (['house', 'natal_house', 'transit_house'] as $key) {
+            if (isset($transit[$key]) && is_numeric($transit[$key])) {
+                $house = (int) $transit[$key];
+                if ($house >= 1 && $house <= 12) {
+                    return $house;
+                }
+            }
+        }
+        $natal = $transit['natal_planet'] ?? null;
+        if (is_array($natal) && isset($natal['house']) && is_numeric($natal['house'])) {
+            $house = (int) $natal['house'];
+            if ($house >= 1 && $house <= 12) {
+                return $house;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Map personal theme chips to life-area focus IDs. Unknown chips are ignored.
+     *
+     * @param list<mixed> $areas
+     */
+    private function focusFromPersonalAreas(array $areas, string $fallbackFocus): string
+    {
+        $map = [
+            'relationships & bonds' => 'love',
+            'relationships' => 'love',
+            'structure & career' => 'career',
+            'mind & decisions' => 'career',
+            'action & energy' => 'career',
+            'resources & money' => 'money',
+            'health & recovery' => 'health',
+            'growth & opportunity' => 'career',
+        ];
+        foreach ($areas as $area) {
+            if (!is_string($area)) {
+                continue;
+            }
+            $key = mb_strtolower(trim($area));
+            if (isset($map[$key])) {
+                return $map[$key];
+            }
+        }
+
+        return $this->normalizeFocus($fallbackFocus);
     }
 
     /**
@@ -361,7 +567,9 @@ final class WeeklySpanishAuthor
         $focusEn = $this->focusEn($focusKey);
         $houseFocus = $house !== null ? $this->houseFocusEs($house) : null;
         $signName = PlanetMeanings::signName($sign !== '' ? $sign : 'aries', 'es');
-        $tone = $this->lcfirstEs(rtrim($this->scoreTone($facts['score']), ". \t"));
+        $toneRaw = rtrim($this->scoreTone($facts['score']), ". \t");
+        $tone = $this->lcfirstEs($toneRaw);
+        $toneSent = $this->sentenceCaseEs($toneRaw);
         $dayHint = $weekdayLabel !== '' ? $weekdayLabel . ': ' : '';
 
         $variants = [];
@@ -371,7 +579,7 @@ final class WeeklySpanishAuthor
                 $variants = [
                     "{$dayHint}{$planet} desde la casa {$house} pide cuidado con {$focus}. En {$signName}, conviene ir paso a paso y no forzar.",
                     "{$dayHint}tu regente {$planet} (casa {$house}) tensiona {$focus}. Elegí un gesto concreto y soltá el resto.",
-                    "Casa {$house} en juego: {$planet} complica un poco {$focus}. {$tone}: priorizá lo esencial.",
+                    "Casa {$house} en juego: {$planet} complica un poco {$focus}. {$toneSent}: priorizá lo esencial.",
                     "Para {$signName}, {$focus} pide paciencia hoy. {$planet} desde la casa {$house} no premia el apuro.",
                     "{$dayHint}menos drama con {$focus}. {$planet} en la casa {$house} acompaña si bajás la intensidad.",
                     "Un solo foco: {$focus}. {$planet} (casa {$house}) trabaja mejor con calma operativa.",
@@ -380,14 +588,14 @@ final class WeeklySpanishAuthor
                 $variants = [
                     "{$dayHint}{$planet} desde la casa {$house} sostiene {$focus}. Buen día para un avance chico y firme.",
                     "{$dayHint}tu regente {$planet} (casa {$house}) acompaña {$focus}. Aprovechá sin inflar expectativas.",
-                    "Casa {$house} a favor: {$planet} da aire {$focusA}. {$tone}.",
+                    "Casa {$house} a favor: {$planet} da aire {$focusA}. {$toneSent}.",
                     "Para {$signName}, {$focus} responde si movés una ficha clara. {$planet} desde la casa {$house} hace de sostén.",
                     "{$dayHint}ordená {$focus} con pies en la tierra. {$planet} en apoyo (casa {$house}) premia la constancia.",
                     "{$planet} desde la casa {$house} marca el eje {$focusDe}. Cerrá el día con un gesto concreto.",
                 ];
             } else {
                 $variants = [
-                    "{$dayHint}{$planet} en tu casa {$house} pone el acento {$focusEn}. {$tone}.",
+                    "{$dayHint}{$planet} en tu casa {$house} pone el acento {$focusEn}. {$toneSent}.",
                     "{$dayHint}el cielo pide atención {$focusA} (casa {$house} / {$planet}). Para {$signName}, un paso basta.",
                     "Casa {$house} activa: {$focus}. {$planet} acompaña si priorizás lo esencial.",
                     "Para {$signName}, el mensaje es {$focus}. {$planet} desde la casa {$house} marca el tono.",
@@ -400,7 +608,7 @@ final class WeeklySpanishAuthor
             }
         } elseif ($planet !== null) {
             $variants = [
-                "{$dayHint}{$planet} marca el clima {$focusDe}. {$tone}.",
+                "{$dayHint}{$planet} marca el clima {$focusDe}. {$toneSent}.",
                 "{$dayHint}con {$planet} en juego, {$signName} gana si ordena {$focus} sin apuro.",
                 "Hoy {$planet} pide foco {$focusEn}. Un gesto concreto alcanza.",
                 "Para {$signName}, {$focus} es el tablero. {$planet} sugiere constancia, no ruido.",
@@ -410,7 +618,7 @@ final class WeeklySpanishAuthor
         } elseif ($house !== null) {
             $hf = $houseFocus ?? $focus;
             $variants = [
-                "{$dayHint}la casa {$house} pone el foco en {$hf}. {$tone}.",
+                "{$dayHint}la casa {$house} pone el foco en {$hf}. {$toneSent}.",
                 "{$dayHint}casa {$house} en juego: atendé {$focus} con calma.",
                 "Para {$signName}, la casa {$house} pide presencia {$focusEn}.",
                 "Hoy el acento está en la casa {$house} — {$hf}.",
@@ -419,7 +627,7 @@ final class WeeklySpanishAuthor
             ];
         } else {
             $variants = [
-                "{$dayHint}el pulso del día apunta {$focusA}. {$tone}.",
+                "{$dayHint}el pulso del día apunta {$focusA}. {$toneSent}.",
                 "{$dayHint}para {$signName}, conviene cuidar {$focus} sin dramatizar.",
                 "Hoy gana quien ordena {$focus} con un paso concreto.",
                 "{$focus} pide presencia. Menos mil tareas a la vez, más intención.",

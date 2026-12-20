@@ -1159,9 +1159,11 @@ final class AstroService
         }
 
         $data = json_decode($result['body'], true);
-        return is_array($data)
-            ? $data
-            : ['error' => true, 'message' => 'Respuesta inválida'];
+        if (!is_array($data)) {
+            return ['error' => true, 'message' => 'Respuesta inválida'];
+        }
+
+        return $this->attachPersonalWeeklyStructure($data);
     }
 
     /**
@@ -1763,6 +1765,128 @@ final class AstroService
             'end' => $dates[6],
             'dates' => $dates,
         ];
+    }
+
+    /**
+     * Attach planet/house/focus/score IDs on personal weekly day slices.
+     * English focus_areas stay as parse source only; WeeklySpanishAuthor rewrites UI copy.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function attachPersonalWeeklyStructure(array $payload): array
+    {
+        $root = &$payload;
+        if (isset($payload['data']) && is_array($payload['data'])) {
+            $root = &$payload['data'];
+        }
+        $sign = strtolower((string) ($root['sign'] ?? ''));
+        if (!isset($root['personal']['days']) || !is_array($root['personal']['days'])) {
+            return $payload;
+        }
+        foreach ($root['personal']['days'] as $i => $day) {
+            if (!is_array($day)) {
+                continue;
+            }
+            $scores = is_array($day['scores'] ?? null) ? $day['scores'] : [];
+            $englishBits = [];
+            if (is_array($day['focus_areas'] ?? null)) {
+                foreach ($day['focus_areas'] as $area) {
+                    if (is_string($area) && $area !== '') {
+                        $englishBits[] = $area;
+                    }
+                }
+            }
+            $structured = $this->extractWeeklyDayStructure(
+                implode(' ', $englishBits),
+                $scores,
+                [],
+                $sign
+            );
+            $transitPlanet = $this->personalDayTransitPlanetId($day);
+            if ($transitPlanet !== null) {
+                $structured['planet_id'] = $transitPlanet;
+                $structured['kind'] = 'planet_mention';
+                $structured['condition'] = null;
+            }
+            $house = $this->personalDayTransitHouse($day);
+            if ($house !== null) {
+                $structured['house'] = $house;
+            }
+            $day['structured'] = $structured;
+            $root['personal']['days'][$i] = $day;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param array<string, mixed> $day
+     */
+    private function personalDayTransitPlanetId(array $day): ?string
+    {
+        $best = null;
+        $bestExact = -1;
+        $bestScore = -1.0;
+        $lists = [];
+        if (is_array($day['transits_top'] ?? null)) {
+            $lists[] = $day['transits_top'];
+        }
+        foreach ($lists as $list) {
+            foreach ($list as $tr) {
+                if (!is_array($tr)) {
+                    continue;
+                }
+                $planet = $tr['transit_planet'] ?? null;
+                $token = '';
+                if (is_array($planet)) {
+                    $token = (string) ($planet['key'] ?? $planet['label'] ?? '');
+                } elseif (is_string($planet)) {
+                    $token = $planet;
+                }
+                $id = $this->normalizePlanetIdToken($token);
+                if ($id === null) {
+                    continue;
+                }
+                $exact = is_array($tr['exact_hits'] ?? null) && $tr['exact_hits'] !== [] ? 1 : 0;
+                $score = isset($tr['score']) && is_numeric($tr['score']) ? (float) $tr['score'] : 0.0;
+                if ($exact > $bestExact || ($exact === $bestExact && $score > $bestScore)) {
+                    $best = $id;
+                    $bestExact = $exact;
+                    $bestScore = $score;
+                }
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * @param array<string, mixed> $day
+     */
+    private function personalDayTransitHouse(array $day): ?int
+    {
+        $lists = [];
+        if (is_array($day['transits_top'] ?? null)) {
+            $lists[] = $day['transits_top'];
+        }
+        foreach ($lists as $list) {
+            foreach ($list as $tr) {
+                if (!is_array($tr)) {
+                    continue;
+                }
+                foreach (['house', 'natal_house', 'transit_house'] as $key) {
+                    if (isset($tr[$key]) && is_numeric($tr[$key])) {
+                        $house = (int) $tr[$key];
+                        if ($house >= 1 && $house <= 12) {
+                            return $house;
+                        }
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

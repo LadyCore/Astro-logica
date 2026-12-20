@@ -59,7 +59,10 @@ final class PersonalizedHoroscopeController extends Controller
                 } else {
                     $data = $raw['data'] ?? $raw;
                     if (is_array($data)) {
-                        $localized = (new HoroscopeLocalizer())->localize($data, $this->lang());
+                        $uiLang = $this->lang();
+                        // Weekly product copy is Spanish-first; still honor explicit ?lang=en.
+                        $localizeLang = $uiLang === 'en' ? 'en' : 'es';
+                        $localized = (new HoroscopeLocalizer())->localize($data, $localizeLang);
                         $localized = $this->normalizeLucky($localized);
                         $horoscope = $localized;
                         $period = is_array($localized['period'] ?? null) ? $localized['period'] : null;
