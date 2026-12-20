@@ -120,6 +120,8 @@ final class PersonalizedHoroscopeController extends Controller
         $fingerprint = isset($body['fingerprint']) ? (string) $body['fingerprint'] : null;
         $quota = HoroscopeQuota::status($fingerprint);
         $pack = HoroscopeQuota::packPublicConfig($this->config);
+        // Products tab may buy an extra calculation before the free one is used.
+        $advancePurchase = !empty($body['advance_purchase']);
 
         if (!$pack['enabled']) {
             $this->json(503, [
@@ -132,7 +134,7 @@ final class PersonalizedHoroscopeController extends Controller
             return;
         }
 
-        if (!$quota['limited']) {
+        if (!$quota['limited'] && !$advancePurchase) {
             $this->json(200, [
                 'checkout_url' => null,
                 'status' => 'ok',

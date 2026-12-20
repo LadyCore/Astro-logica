@@ -3553,3 +3553,157 @@ body.has-astro-notice {
     transition: none;
   }
 }
+
+/* —— Productos (paid packs) —— */
+.productos-page {
+  width: min(960px, calc(100% - 2rem));
+  margin: 0 auto 4rem;
+  padding: 1.5rem 0 2rem;
+}
+
+.productos-hero {
+  margin-bottom: 1.35rem;
+}
+
+.productos-price-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.85rem;
+  align-items: baseline;
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 38%, transparent);
+  background: color-mix(in srgb, var(--ink) 62%, transparent);
+  color: var(--text);
+}
+
+.productos-price-ars {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 600;
+  color: var(--gold-bright);
+  letter-spacing: 0.02em;
+}
+
+.productos-price-usd,
+.productos-price-fx {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.productos-unavailable {
+  margin: 0 0 1.25rem;
+  padding: 0.8rem 1rem;
+  border-radius: 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+  color: var(--gold-bright);
+}
+
+.productos-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+.productos-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1.2rem 1.15rem 1.15rem;
+  border-radius: 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+  background: color-mix(in srgb, var(--ink) 58%, transparent);
+  box-shadow: 0 16px 40px color-mix(in srgb, #000 28%, transparent);
+}
+
+.productos-card-kicker {
+  margin: 0;
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.productos-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--gold-bright);
+}
+
+.productos-card-lead,
+.productos-card-hint,
+.productos-field-hint,
+.productos-support {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.94rem;
+}
+
+.productos-card-price {
+  margin: 0;
+  color: var(--cream);
+  font-size: 0.98rem;
+}
+
+.productos-field {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+}
+
+.productos-field span {
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.productos-field input {
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 32%, transparent);
+  background: color-mix(in srgb, var(--void) 70%, transparent);
+  color: var(--text);
+  font: inherit;
+}
+
+.productos-field input:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 22%, transparent);
+}
+
+.productos-cta {
+  margin-top: 0.35rem;
+}
+
+.productos-cta:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.productos-card-status {
+  margin: 0;
+  color: var(--gold-bright);
+  font-size: 0.9rem;
+}
+
+.productos-support {
+  margin-top: 1.4rem;
+}
+
+.productos-support .text-link {
+  margin-left: 0.25rem;
+}
+
+@media (max-width: 820px) {
+  .productos-grid {
+    grid-template-columns: 1fr;
+  }
+}

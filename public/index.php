@@ -49,6 +49,9 @@ $routes = [
     'GET /horoscopo-chino' => [\App\Controllers\ChineseHoroscopeController::class, 'index'],
     'POST /horoscopo-chino' => [\App\Controllers\ChineseHoroscopeController::class, 'index'],
 
+    // Paid products catalog (chat pack + extra personalized horoscope)
+    'GET /productos' => [\App\Controllers\ProductsController::class, 'index'],
+
     // Sobre Astro-lógica (about + public reviews)
     'GET /sobre' => [\App\Controllers\SobreController::class, 'index'],
     'POST /sobre' => [\App\Controllers\SobreController::class, 'index'],

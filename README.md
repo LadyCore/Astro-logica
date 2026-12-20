@@ -53,7 +53,9 @@ When the **1 free** chat query for a person is used up, a dismissible page popup
 | `PACK_CURRENCY` | Default `ARS` |
 | `PACK_QUERIES` | Queries granted per paid pack (default `3`) |
 
-If `MP_ACCESS_TOKEN` is missing, the chat shows **pago no disponible** instead of crashing.
+If `MP_ACCESS_TOKEN` is missing, the chat and the **Productos** page show **pago no disponible** instead of crashing.
+
+Paid packs are listed at `/productos` (nav **Productos**): chat pack +3 and one extra personalized-horoscope calculation, both at the same USD 1.25 / live official ARS price. Checkout still goes through `/api/chat/pack` and `/api/horoscope/pack`.
 
 **Buyer flow:** free quota exhausted → **Pagar con Mercado Pago** → Checkout Pro → return to `/pago/resultado` → webhook / return credits `PACK_QUERIES` for that birth-form name.
 
