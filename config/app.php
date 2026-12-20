@@ -95,6 +95,9 @@ return [
         'timeout' => (int) $env('MAIL_TIMEOUT', 20),
     ],
 
+    // FreeAstroAPI natal psychological_report PDF footer + branding logo.
+    'psychological_report' => require __DIR__ . '/psychological_report.php',
+
     // Natal PDF overlay layout (Canva template + stamp coordinates).
     'natal_report' => require __DIR__ . '/natal_report.php',
 

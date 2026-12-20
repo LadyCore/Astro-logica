@@ -141,3 +141,5 @@ $sky = $astro->getDailySky();           // DailySky model (mock if no key)
 $raw = $astro->getDailySkyRaw();        // array JSON / error shape
 $chart = $astro->getNatalChart([...]);  // NatalChart (requires API key)
 ```
+
+Natal psychological reports from FreeAstroAPI (when wired) must use `App\Support\PsychologicalReportPdfBranding` / `config/psychological_report.php`: PDF footer **Astro-lógica**, `include_profile_branding_logo=false`. Local Canva PDFs (`NatalReportPdfService`) are separate. Smoke: `php scripts/smoke-psychological-report-branding.php`.
