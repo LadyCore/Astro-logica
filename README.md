@@ -57,6 +57,19 @@ If `MP_ACCESS_TOKEN` is missing, the chat and the **Productos** page show **pago
 
 Paid packs are listed at `/productos` (nav **Productos**): chat pack +3 and one extra personalized-horoscope calculation, both at the same USD 1.25 / live official ARS price. Checkout still goes through `/api/chat/pack` and `/api/horoscope/pack`.
 
+## Productos y servicios (hidden)
+
+A later nav button **Productos y servicios** is prepared at `/productos-y-servicios` with empty slots for reading combos, Pinterest, and a tarot outbound link. It stays hidden while `PRODUCTOS_SERVICIOS_ENABLED` is off (default). Do not invent URLs.
+
+To enable later:
+
+1. Set `PRODUCTOS_SERVICIOS_ENABLED=1`.
+2. Fill `PINTEREST_URL` with the real Pinterest account URL.
+3. Fill `TAROT_OUTBOUND_URL` with the Mercado Libre **or** Linktree URL for tarot spreads (Euge still needs to choose). This is not Mercado Pago.
+4. Add reading combos in `config/app.php` → `productos_servicios.reading_combos` only when they exist. Leave the list empty until then.
+
+The current `/productos` pack purchase is independent of this flag.
+
 **Buyer flow:** free quota exhausted → **Pagar con Mercado Pago** → Checkout Pro → return to `/pago/resultado` → webhook / return credits `PACK_QUERIES` for that birth-form name.
 
 **Webhook URL (set in MP dashboard or via Preference `notification_url`):**

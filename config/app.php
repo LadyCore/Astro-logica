@@ -98,6 +98,21 @@ return [
         'timeout' => (int) $env('MAIL_TIMEOUT', 20),
     ],
 
+    // Productos y servicios (later nav button). Keep PRODUCTOS_SERVICIOS_ENABLED off
+    // until Euge enables it. Empty URL keys stay empty: do not invent Pinterest,
+    // Mercado Libre, or Linktree URLs. Pack checkout remains on /productos.
+    // Fill later:
+    //   PRODUCTOS_SERVICIOS_ENABLED=1
+    //   PINTEREST_URL=
+    //   TAROT_OUTBOUND_URL=   (Mercado Libre or Linktree; not Mercado Pago)
+    'productos_servicios' => [
+        'enabled' => filter_var($env('PRODUCTOS_SERVICIOS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'pinterest_url' => (string) $env('PINTEREST_URL', ''),
+        'tarot_outbound_url' => (string) $env('TAROT_OUTBOUND_URL', ''),
+        // Combos de lecturas: leave empty until Euge defines them. No placeholder products.
+        'reading_combos' => [],
+    ],
+
     // Natal gift popup. Preview forces the winner modal without touching the real ledger
     // or spending a FreeAstroAPI natal-report credit. Turn off with NATAL_GIFT_PREVIEW=0.
     'natal_gift' => [
