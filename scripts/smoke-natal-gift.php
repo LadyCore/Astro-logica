@@ -315,6 +315,9 @@ $assert(!str_contains($src, 'Reservoir sampling'), 'gift selection does not repl
 $popupJs = (string) file_get_contents($root . '/public/assets/js/natal-gift.js');
 $popupView = (string) file_get_contents($root . '/app/Views/partials/natal-gift-popup.php');
 $assert(!str_contains($popupJs, 'window.confirm') && !str_contains($popupJs, 'confirm('), 'decline uses a page popup, not a browser confirm');
+$assert(str_contains($popupJs, 'confirmYes.addEventListener("click", declineGift)'), 'Sí declines the gift and closes the popups');
+$assert(str_contains($popupJs, 'confirmNo.addEventListener("click", showEmailPopup)'), 'No returns to the email popup');
+$assert(str_contains($popupJs, '/carta-astral/regalo-declinar'), 'Sí posts the decline that releases an unsaved win');
 $assert(str_contains($popupView, 'natal-gift-confirm-root'), 'second confirmation popup is on the page');
 $assert(str_contains($es, '¿Estás seguro de que querés perder tu premio?'), 'Spanish confirm copy uses seguro and voseo');
 $assert(!str_contains($es, 'Estás segura'), 'Spanish confirm copy is not gendered as segura');

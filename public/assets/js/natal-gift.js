@@ -59,34 +59,34 @@
   if (skipBtn) skipBtn.addEventListener("click", askToDecline);
   if (backdrop) backdrop.addEventListener("click", askToDecline);
 
-  if (confirmYes) confirmYes.addEventListener("click", showEmailPopup);
+  if (confirmNo) confirmNo.addEventListener("click", showEmailPopup);
   if (confirmBackdrop) confirmBackdrop.addEventListener("click", showEmailPopup);
 
-  if (confirmNo) {
-    confirmNo.addEventListener("click", async () => {
-      if (declining) return;
-      declining = true;
-      const token = tokenInput ? tokenInput.value : "";
-      confirmNo.disabled = true;
-      try {
-        const res = await fetch("/carta-astral/regalo-declinar", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ claim_token: token }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) {
-          confirmNo.disabled = false;
-          declining = false;
-          return;
-        }
-        closeAll();
-      } catch (_) {
-        confirmNo.disabled = false;
+  const declineGift = async () => {
+    if (declining) return;
+    declining = true;
+    const token = tokenInput ? tokenInput.value : "";
+    if (confirmYes) confirmYes.disabled = true;
+    try {
+      const res = await fetch("/carta-astral/regalo-declinar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ claim_token: token }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        if (confirmYes) confirmYes.disabled = false;
         declining = false;
+        return;
       }
-    });
-  }
+      closeAll();
+    } catch (_) {
+      if (confirmYes) confirmYes.disabled = false;
+      declining = false;
+    }
+  };
+
+  if (confirmYes) confirmYes.addEventListener("click", declineGift);
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
