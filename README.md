@@ -140,6 +140,10 @@ $astro = new \App\Services\AstroService($config); // from controllers
 $sky = $astro->getDailySky();           // DailySky model (mock if no key)
 $raw = $astro->getDailySkyRaw();        // array JSON / error shape
 $chart = $astro->getNatalChart([...]);  // NatalChart (requires API key)
+$ingresses = $astro->getSolarIngresses(); // Sun sign ingresses for Inicio
 ```
+
+Inicio uses the Sun's real tropical ingress (hour included), not a fixed month-day table. Verified FreeAstroAPI instants live in `config/solar_ingress.php` (Aquarius 2024 through Aquarius 2037). Live `GET /api/v1/sky-events` refreshes known ingresses and can fill later years into `storage/cache/`. If a moment is not bracketed by verified ingresses, the home page does not invent a season. Smoke: `php scripts/smoke-solar-season.php`.
+
 
 Natal psychological reports from FreeAstroAPI (when wired) must use `App\Support\PsychologicalReportPdfBranding` / `config/psychological_report.php`: PDF footer **Astro-lógica**, `include_profile_branding_logo=false`. Local Canva PDFs (`NatalReportPdfService`) are separate. Smoke: `php scripts/smoke-psychological-report-branding.php`.

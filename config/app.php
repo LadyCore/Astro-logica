@@ -46,6 +46,9 @@ return [
         'daily_personal_path' => '/api/v3/horoscope/daily/personal',
         'weekly_sign_cache_seconds' => (int) $env('ASTRO_WEEKLY_SIGN_CACHE_SECONDS', 21600),
         'chinese_calendar_path' => '/api/v1/chinese/calendar',
+        'sky_events_path' => '/api/v1/sky-events',
+        // Sun ingress instants are stable; refresh the live overlay monthly.
+        'solar_ingress_cache_seconds' => (int) $env('ASTRO_SOLAR_INGRESS_CACHE_SECONDS', 2592000),
         'western_chat_path' => '/api/v2/western/chat',
         'chat_timeout' => (int) $env('ASTRO_CHAT_TIMEOUT', 60),
         // Chinese calendar is date-stable; cache a full day to spare Entry quota.
