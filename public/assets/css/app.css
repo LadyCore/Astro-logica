@@ -369,6 +369,7 @@ body.page-hoy .site-header {
 }
 
 .astro-field input[type="text"],
+.astro-field input[type="email"],
 .astro-field input[type="number"],
 .astro-field input[type="date"],
 .astro-field input[type="datetime-local"] {
@@ -2798,6 +2799,103 @@ body.page-home #main {
 
 body.has-astro-notice {
   overflow: hidden;
+}
+
+/* —— Natal gift popup (winner after carta astral) —— */
+.natal-gift {
+  z-index: 130;
+}
+
+.natal-gift-dialog {
+  width: min(28rem, calc(100vw - 1.5rem));
+}
+
+.natal-gift-kicker {
+  margin: 0 1.5rem 0.35rem 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.natal-gift-preview {
+  margin: 0.7rem 0 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px dashed var(--gold-line);
+  border-radius: 0.4rem;
+  color: var(--gold-bright);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.natal-gift-form {
+  margin-top: 0.95rem;
+}
+
+.natal-gift-field input[type="email"] {
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--void);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+}
+
+.natal-gift-status {
+  margin: 0.55rem 0 0;
+  font-size: 0.82rem;
+  color: var(--gold-bright);
+}
+
+.natal-gift-status.is-error {
+  color: #e7a0a0;
+}
+
+.natal-gift-skip {
+  display: block;
+  width: 100%;
+  margin-top: 0.65rem;
+  padding: 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.natal-gift-skip:hover {
+  color: var(--gold-bright);
+}
+
+.natal-gift-form[hidden] {
+  display: none !important;
+}
+
+.natal-gift-confirm {
+  z-index: 140;
+}
+
+.natal-gift-confirm .astro-notice-title {
+  margin-right: 0;
+}
+
+.natal-gift-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+.natal-gift-confirm-actions .astro-notice-cta {
+  margin-top: 0;
+}
+
+.natal-gift-confirm-no {
+  background: transparent;
+  color: var(--cream);
 }
 
 /* —— Sobre Astro-lógica —— */

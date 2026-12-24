@@ -98,6 +98,14 @@ return [
         'timeout' => (int) $env('MAIL_TIMEOUT', 20),
     ],
 
+    // Natal gift popup. Preview forces the winner modal without touching the real ledger
+    // or spending a FreeAstroAPI natal-report credit. Turn off with NATAL_GIFT_PREVIEW=0.
+    'natal_gift' => [
+        'preview' => filter_var($env('NATAL_GIFT_PREVIEW', false), FILTER_VALIDATE_BOOLEAN),
+        // Dry run writes the handoff locally. It does not call the report API or send mail.
+        'delivery_dry_run' => filter_var($env('NATAL_GIFT_DELIVERY_DRY_RUN', false), FILTER_VALIDATE_BOOLEAN),
+    ],
+
     // FreeAstroAPI natal psychological_report PDF footer + branding logo.
     'psychological_report' => require __DIR__ . '/psychological_report.php',
 

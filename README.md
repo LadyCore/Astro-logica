@@ -147,3 +147,25 @@ Inicio uses the Sun's real tropical ingress (hour included), not a fixed month-d
 
 
 Natal psychological reports from FreeAstroAPI (when wired) must use `App\Support\PsychologicalReportPdfBranding` / `config/psychological_report.php`: PDF footer **Astro-lógica**, `include_profile_branding_logo=false`. Local Canva PDFs (`NatalReportPdfService`) are separate. Smoke: `php scripts/smoke-psychological-report-branding.php`.
+
+## Natal gift popup
+
+After a successful **Carta Astral** calculation, a winner sees a page popup (not inside the chat panel) asking for an email so the full natal reading PDF can be sent later. When a real winner saves an email, the site generates the full English natal report from the birth data stored with that win and emails the report plus the winner’s address to `astro.logica.uge@gmail.com`. The report is not emailed to the winner. Preview mode does not generate a report or spend a credit. If generation or mail fails, the email and birth data stay saved and `php scripts/retry-natal-gift-delivery.php` can retry.
+
+Winner rules (calendar month in `America/Argentina/Buenos_Aires`):
+
+1. The very first natal calculation on the site wins.
+2. After that, the first natal calculation of each month wins.
+3. One later natal calculation that month wins at random. After the monthly first win, each later calculation has an even chance to take the gift while it is still open. The first later calculation does not win automatically, and any later calculation can still win. The first later calculation that wins keeps the gift; nobody replaces that winner, so only one later visitor sees the popup.
+
+If a winner closes the popup without leaving an email, a second page popup asks **¿Estás seguro de que querés perder tu premio?** **Sí** declines: both popups close, the natal chart stays visible, and if no email was saved that win is released so the next eligible natal calculation can win it. **No** returns to the email form. A saved email keeps the prize.
+
+Ledger: JSON under `storage/cache/natal-gift/` (Hostinger-friendly; keep the directory writable). Smoke: `php scripts/smoke-natal-gift.php`.
+
+### Preview without spending the credit
+
+Set `NATAL_GIFT_PREVIEW=1` in `.env` and restart PHP. Every successful natal calculation then shows the popup, with a preview note. Preview claims go to `storage/cache/natal-gift/preview.json` and do **not** mark the real first winner. Saving a preview email does not generate a report.
+
+`NATAL_GIFT_DELIVERY_DRY_RUN=1` writes the handoff under `storage/cache/natal-gift/outbox/` and does not call the report API or send mail. The handoff uses the same `MAIL_DRIVER` / SMTP settings as visitor feedback.
+
+Turn preview off: set `NATAL_GIFT_PREVIEW=0` (or remove the variable) and restart PHP. Production should keep preview off.
