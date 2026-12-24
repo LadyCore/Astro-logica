@@ -4,7 +4,7 @@
 /** @var bool $usingLiveApi */
 /** @var bool $showDemoNoKeyBadge */
 /** @var string $skySourceLabel */
-/** @var array{slug:string,name:string,range:string,blurb:string,glyph:string} $season */
+/** @var array{slug:string,name:string,range:string,blurb:string,glyph:string,starts_at?:string,ends_at?:?string} $season */
 /** @var array{animal_slug:string,animal:string,element:string,blurb:string,hook:string}|null $chineseYear */
 
 $showDemoNoKeyBadge = $showDemoNoKeyBadge ?? ($sky->source === 'mock');
