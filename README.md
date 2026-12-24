@@ -152,7 +152,7 @@ Winner rules (calendar month in `America/Argentina/Buenos_Aires`):
 
 1. The very first natal calculation on the site wins.
 2. After that, the first natal calculation of each month wins.
-3. One later natal calculation that month wins at random. Every later calculation can take that gift: the first later one seeds the winner, and each later calculation after that replaces the winner with probability 1/k. A month with at least one later calculation always awards the random gift.
+3. One later natal calculation that month wins at random. After the monthly first win, each later calculation has an even chance to take the gift while it is still open. The first later calculation does not win automatically, and any later calculation can still win. The first later calculation that wins keeps the gift; nobody replaces that winner, so only one later visitor sees the popup.
 
 Ledger: JSON under `storage/cache/natal-gift/` (Hostinger-friendly; keep the directory writable). Smoke: `php scripts/smoke-natal-gift.php`.
 

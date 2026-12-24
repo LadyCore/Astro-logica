@@ -14,9 +14,10 @@ namespace App\Support;
  * - The very first successful natal calculation on the site wins.
  * - After that, the first natal calculation of each month wins.
  * - One later natal calculation that same month wins at random.
- *   Later calculations are chosen by reservoir sampling, with no upper cap,
- *   so any later calculation can win and a month with at least one later
- *   calculation always has a random winner.
+ *   After the monthly first win, each later calculation has an even chance
+ *   to take the gift if it is still open. The first later calculation does
+ *   not win automatically. The first later calculation that wins keeps the
+ *   gift; later calculations cannot replace that winner.
  *
  * Preview mode records claims in preview.json and never mutates the real ledger.
  */
@@ -84,14 +85,13 @@ final class NatalGiftStore
             }
             if (($monthState['first_win_id'] ?? null) === null) {
                 $kinds[] = 'month_first';
-            } elseif (empty($monthState['random_locked'])) {
+            } elseif (($monthState['random_win_id'] ?? null) === null) {
                 $monthState['later_count'] = (int) $monthState['later_count'] + 1;
-                $laterCount = (int) $monthState['later_count'];
-                // Reservoir sampling: the k-th later calc becomes the winner with probability 1/k.
-                // The first later calc always seeds the winner, so a month with any later
-                // calculation always has a random gift, and later calcs (including after #12) can take it.
-                if ($laterCount === 1 || self::drawInt(1, $laterCount) === 1) {
+                // Decide now, while this visitor is on the page. Even odds, never automatic.
+                // The first later calculation that wins keeps the gift for the rest of the month.
+                if (self::drawInt(1, 2) === 1) {
                     $kinds[] = 'month_random';
+                    $monthState['random_locked'] = true;
                 }
             }
 
@@ -320,12 +320,8 @@ final class NatalGiftStore
             $randomWin = isset($existing['random_win_id']) && is_string($existing['random_win_id'])
                 ? $existing['random_win_id']
                 : null;
-            // Old ledgers drew a capped index. If that gift was never awarded, keep the
-            // month open so reservoir sampling can still award a later calculation.
-            $locked = !empty($existing['random_locked']);
-            if (!$locked && isset($existing['random_target']) && $randomWin !== null && !isset($existing['later_count'])) {
-                $locked = true;
-            }
+            // A recorded random winner stays the winner. Do not reopen the gift.
+            $locked = $randomWin !== null || !empty($existing['random_locked']);
 
             return [
                 'calc_count' => $calcCount,
