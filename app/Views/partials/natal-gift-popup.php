@@ -58,6 +58,22 @@ $preview = !empty($gift['preview']);
     </form>
   </div>
 </div>
+<div id="natal-gift-confirm-root" class="astro-notice natal-gift natal-gift-confirm" hidden>
+  <div class="astro-notice-backdrop" id="natal-gift-confirm-backdrop" tabindex="-1"></div>
+  <div
+    class="astro-notice-dialog natal-gift-dialog"
+    id="natal-gift-confirm-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="natal-gift-confirm-title"
+  >
+    <h2 class="astro-notice-title" id="natal-gift-confirm-title"><?= $h($t('gift.confirm')) ?></h2>
+    <div class="natal-gift-confirm-actions">
+      <button type="button" class="astro-notice-cta" id="natal-gift-confirm-yes"><?= $h($t('gift.confirm_yes')) ?></button>
+      <button type="button" class="astro-notice-cta natal-gift-confirm-no" id="natal-gift-confirm-no"><?= $h($t('gift.confirm_no')) ?></button>
+    </div>
+  </div>
+</div>
 <script src="/assets/js/natal-gift.js" defer></script>
 <script>
   document.body.classList.add('has-astro-notice');

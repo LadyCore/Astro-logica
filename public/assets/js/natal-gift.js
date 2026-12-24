@@ -12,9 +12,40 @@
   const submitBtn = document.getElementById("natal-gift-submit");
   const lead = document.getElementById("natal-gift-lead");
 
-  const close = () => {
+  const confirmRoot = document.getElementById("natal-gift-confirm-root");
+  const confirmBackdrop = document.getElementById("natal-gift-confirm-backdrop");
+  const confirmYes = document.getElementById("natal-gift-confirm-yes");
+  const confirmNo = document.getElementById("natal-gift-confirm-no");
+
+  let emailSaved = false;
+  let declining = false;
+
+  const closeAll = () => {
     root.hidden = true;
+    if (confirmRoot) confirmRoot.hidden = true;
     document.body.classList.remove("has-astro-notice");
+  };
+
+  const showEmailPopup = () => {
+    if (confirmRoot) confirmRoot.hidden = true;
+    root.hidden = false;
+    document.body.classList.add("has-astro-notice");
+    if (emailInput && !emailSaved) {
+      window.setTimeout(() => emailInput.focus(), 40);
+    }
+  };
+
+  const askToDecline = () => {
+    if (emailSaved) {
+      closeAll();
+      return;
+    }
+    root.hidden = true;
+    if (confirmRoot) confirmRoot.hidden = false;
+    document.body.classList.add("has-astro-notice");
+    if (confirmYes) {
+      window.setTimeout(() => confirmYes.focus(), 40);
+    }
   };
 
   const showStatus = (text, isError) => {
@@ -24,11 +55,46 @@
     statusEl.classList.toggle("is-error", Boolean(isError));
   };
 
-  if (closeBtn) closeBtn.addEventListener("click", close);
-  if (skipBtn) skipBtn.addEventListener("click", close);
-  if (backdrop) backdrop.addEventListener("click", close);
+  if (closeBtn) closeBtn.addEventListener("click", askToDecline);
+  if (skipBtn) skipBtn.addEventListener("click", askToDecline);
+  if (backdrop) backdrop.addEventListener("click", askToDecline);
+
+  if (confirmYes) confirmYes.addEventListener("click", showEmailPopup);
+  if (confirmBackdrop) confirmBackdrop.addEventListener("click", showEmailPopup);
+
+  if (confirmNo) {
+    confirmNo.addEventListener("click", async () => {
+      if (declining) return;
+      declining = true;
+      const token = tokenInput ? tokenInput.value : "";
+      confirmNo.disabled = true;
+      try {
+        const res = await fetch("/carta-astral/regalo-declinar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ claim_token: token }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          confirmNo.disabled = false;
+          declining = false;
+          return;
+        }
+        closeAll();
+      } catch (_) {
+        confirmNo.disabled = false;
+        declining = false;
+      }
+    });
+  }
+
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !root.hidden) close();
+    if (e.key !== "Escape") return;
+    if (confirmRoot && !confirmRoot.hidden) {
+      showEmailPopup();
+      return;
+    }
+    if (!root.hidden) askToDecline();
   });
 
   if (emailInput) {
@@ -59,10 +125,11 @@
         if (submitBtn) submitBtn.disabled = false;
         return;
       }
+      emailSaved = true;
       if (lead) lead.textContent = data.message || lead.textContent;
       form.hidden = true;
       showStatus("", false);
-      window.setTimeout(close, 1800);
+      window.setTimeout(closeAll, 1800);
     } catch (_) {
       showStatus(form.getAttribute("data-error") || "No pudimos guardar el correo. Probá de nuevo.", true);
       if (submitBtn) submitBtn.disabled = false;

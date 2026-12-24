@@ -59,6 +59,9 @@ return [
     'gift.error' => 'We could not save the email. Try again.',
     'gift.error_email' => 'Check the email and try again.',
     'gift.error_method' => 'Method not allowed.',
+    'gift.confirm' => 'Are you sure you want to lose your prize?',
+    'gift.confirm_yes' => 'Yes',
+    'gift.confirm_no' => 'No',
 
     'solar.eyebrow' => 'Chart of the year',
     'solar.title' => 'Solar Return',

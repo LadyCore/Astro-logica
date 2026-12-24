@@ -4,7 +4,8 @@
 declare(strict_types=1);
 
 /**
- * Smoke: natal gift winner selection, preview isolation, email capture.
+ * Smoke: natal gift winner selection, preview isolation, email capture,
+ * and decline/release of an unsaved prize.
  * Does not call FreeAstroAPI and does not spend report credits.
  *
  * Usage: php scripts/smoke-natal-gift.php
@@ -149,6 +150,76 @@ $assert($afterLate === null, 'calculation after the locked random winner does no
 $lateStateAfter = NatalGiftStore::readState();
 $assert(($lateStateAfter['months'][$month]['random_win_id'] ?? null) === ($lateWinner['win_id'] ?? null), 'late random winner is not replaced');
 
+// Decline without email releases the prize for the next eligible calculation.
+NatalGiftStore::resetForTests();
+NatalGiftStore::setDirectory($tmp);
+$config['natal_gift']['preview'] = false;
+$releaseFirst = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($releaseFirst), 'release path starts with the first winner');
+$declinedFirst = NatalGiftStore::decline((string) $releaseFirst['claim_token']);
+$assert(($declinedFirst['ok'] ?? false) === true && ($declinedFirst['released'] ?? false) === true, 'declining the first win without email releases it');
+$afterDeclineFirst = NatalGiftStore::readState();
+$assert(array_key_exists('lifetime_first_win_id', $afterDeclineFirst) && $afterDeclineFirst['lifetime_first_win_id'] === null, 'declined lifetime first is no longer the winner');
+$assert(array_key_exists('first_win_id', $afterDeclineFirst['months'][$month] ?? []) && $afterDeclineFirst['months'][$month]['first_win_id'] === null, 'declined month first is no longer the winner');
+$declinedWinRow = $afterDeclineFirst['wins'][$releaseFirst['win_id']] ?? [];
+$assert(!empty($declinedWinRow['declined']), 'declined first winner is marked declined');
+$assert(($declinedWinRow['email'] ?? null) === null, 'declined first winner has no email');
+$nextAfterDecline = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($nextAfterDecline), 'next calculation can win after the first winner declines');
+$assert(in_array('lifetime_first', $nextAfterDecline['kinds'] ?? [], true), 'released lifetime first goes to the next calculation');
+$assert(in_array('month_first', $nextAfterDecline['kinds'] ?? [], true), 'released month first goes to the next calculation');
+$assert(($nextAfterDecline['win_id'] ?? null) !== ($releaseFirst['win_id'] ?? null), 'the declined person is not kept as the winner');
+$savedAfterRelease = NatalGiftStore::saveEmail((string) $nextAfterDecline['claim_token'], 'siguiente@example.com');
+$assert(($savedAfterRelease['ok'] ?? false) === true, 'the next winner can save an email');
+$keepWithEmail = NatalGiftStore::decline((string) $nextAfterDecline['claim_token']);
+$assert(($keepWithEmail['ok'] ?? false) === true && ($keepWithEmail['released'] ?? true) === false, 'decline after a saved email does not release the prize');
+$keptState = NatalGiftStore::readState();
+$assert(($keptState['lifetime_first_win_id'] ?? null) === ($nextAfterDecline['win_id'] ?? null), 'saved email keeps the lifetime first winner');
+$assert(($keptState['months'][$month]['first_win_id'] ?? null) === ($nextAfterDecline['win_id'] ?? null), 'saved email keeps the month first winner');
+
+NatalGiftStore::setRng(static fn (int $min, int $max): int => $min);
+$randomWin = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($randomWin) && ($randomWin['kinds'] ?? []) === ['month_random'], 'later calculation can take the random gift before a decline');
+$declinedRandom = NatalGiftStore::decline((string) $randomWin['claim_token']);
+$assert(($declinedRandom['ok'] ?? false) === true && ($declinedRandom['released'] ?? false) === true, 'declining the random win without email releases it');
+$afterRandomDecline = NatalGiftStore::readState();
+$assert(array_key_exists('random_win_id', $afterRandomDecline['months'][$month] ?? []) && $afterRandomDecline['months'][$month]['random_win_id'] === null, 'declined random winner is not kept');
+$assert(empty($afterRandomDecline['months'][$month]['random_locked']), 'declined random gift reopens');
+NatalGiftStore::setRng(static fn (int $min, int $max): int => $max);
+$afterRandomLose = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert($afterRandomLose === null, 'after a random decline the next calculation still has the even chance and can lose');
+NatalGiftStore::setRng(static fn (int $min, int $max): int => $min);
+$afterRandomWin = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($afterRandomWin) && ($afterRandomWin['kinds'] ?? []) === ['month_random'], 'a later calculation can still take the reopened random gift');
+$assert(($afterRandomWin['win_id'] ?? null) !== ($randomWin['win_id'] ?? null), 'reopened random gift is not given back to the declined winner');
+
+// Preview decline must not change the real ledger. The next preview calc can still win.
+$realBeforePreviewDecline = NatalGiftStore::readState();
+$config['natal_gift']['preview'] = true;
+$previewDeclineWin = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($previewDeclineWin) && !empty($previewDeclineWin['preview']), 'preview still opens a claim for decline');
+$previewDeclined = NatalGiftStore::decline((string) $previewDeclineWin['claim_token']);
+$assert(($previewDeclined['ok'] ?? false) === true, 'preview decline succeeds');
+$realAfterPreviewDecline = NatalGiftStore::readState();
+$assert(
+    ($realAfterPreviewDecline['lifetime_first_win_id'] ?? null) === ($realBeforePreviewDecline['lifetime_first_win_id'] ?? null),
+    'preview decline does not change the real lifetime winner'
+);
+$assert(
+    ($realAfterPreviewDecline['months'][$month]['first_win_id'] ?? null) === ($realBeforePreviewDecline['months'][$month]['first_win_id'] ?? null),
+    'preview decline does not change the real month first winner'
+);
+$assert(
+    ($realAfterPreviewDecline['months'][$month]['random_win_id'] ?? null) === ($realBeforePreviewDecline['months'][$month]['random_win_id'] ?? null),
+    'preview decline does not change the real random winner'
+);
+$assert(
+    ($realAfterPreviewDecline['months'][$month]['calc_count'] ?? null) === ($realBeforePreviewDecline['months'][$month]['calc_count'] ?? null),
+    'preview decline does not change the real calculation count'
+);
+$previewAgain = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($previewAgain) && !empty($previewAgain['preview']), 'next preview calculation can still show the popup');
+
 $brand = PsychologicalReportPdfBranding::settings($config);
 $assert(($brand['pdf_footer_label'] ?? '') === 'Astro-lógica', 'future gift PDF footer stays Astro-lógica');
 
@@ -158,6 +229,12 @@ $src = (string) file_get_contents($root . '/app/Support/NatalGiftStore.php')
 $assert(!str_contains($src, '/natal/report'), 'gift flow does not call natal report API');
 $assert(!str_contains($src, 'RANDOM_MAX'), 'gift selection has no capped random index');
 $assert(!str_contains($src, 'Reservoir sampling'), 'gift selection does not replace a shown random winner');
+$popupJs = (string) file_get_contents($root . '/public/assets/js/natal-gift.js');
+$popupView = (string) file_get_contents($root . '/app/Views/partials/natal-gift-popup.php');
+$assert(!str_contains($popupJs, 'window.confirm') && !str_contains($popupJs, 'confirm('), 'decline uses a page popup, not a browser confirm');
+$assert(str_contains($popupView, 'natal-gift-confirm-root'), 'second confirmation popup is on the page');
+$es = (string) file_get_contents($root . '/config/lang/es.php');
+$assert(str_contains($es, '¿Estás segura de que querés perder tu premio?'), 'Spanish confirm copy uses voseo');
 
 NatalGiftStore::resetForTests();
 NatalGiftStore::setDirectory(null);

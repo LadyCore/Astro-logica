@@ -17,10 +17,12 @@ $routes = [
     'POST /carta-astral' => [\App\Controllers\NatalController::class, 'index'],
     'POST /carta-astral/pdf' => [\App\Controllers\NatalController::class, 'pdf'],
     'POST /carta-astral/regalo-email' => [\App\Controllers\NatalGiftController::class, 'claim'],
+    'POST /carta-astral/regalo-declinar' => [\App\Controllers\NatalGiftController::class, 'decline'],
     'GET /carta-natal' => [\App\Controllers\NatalController::class, 'index'],
     'POST /carta-natal' => [\App\Controllers\NatalController::class, 'index'],
     'POST /carta-natal/pdf' => [\App\Controllers\NatalController::class, 'pdf'],
     'POST /carta-natal/regalo-email' => [\App\Controllers\NatalGiftController::class, 'claim'],
+    'POST /carta-natal/regalo-declinar' => [\App\Controllers\NatalGiftController::class, 'decline'],
 
     'GET /revolucion-solar' => [\App\Controllers\SolarController::class, 'index'],
     'POST /revolucion-solar' => [\App\Controllers\SolarController::class, 'index'],

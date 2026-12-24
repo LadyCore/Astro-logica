@@ -2874,6 +2874,30 @@ body.has-astro-notice {
   display: none !important;
 }
 
+.natal-gift-confirm {
+  z-index: 140;
+}
+
+.natal-gift-confirm .astro-notice-title {
+  margin-right: 0;
+}
+
+.natal-gift-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+.natal-gift-confirm-actions .astro-notice-cta {
+  margin-top: 0;
+}
+
+.natal-gift-confirm-no {
+  background: transparent;
+  color: var(--cream);
+}
+
 /* —— Sobre Astro-lógica —— */
 .sobre-page {
   width: min(960px, calc(100% - 2rem));

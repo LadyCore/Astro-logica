@@ -20,6 +20,12 @@ namespace App\Support;
  *   gift; later calculations cannot replace that winner.
  *
  * Preview mode records claims in preview.json and never mutates the real ledger.
+ *
+ * If a winner declines and never saved an email, the prize is released:
+ * lifetime first and month first go to the next successful natal calculation;
+ * a monthly random win reopens so a later calculation can still take the
+ * even chance. A saved email keeps the prize. Preview declines stay on the
+ * preview ledger.
  */
 final class NatalGiftStore
 {
@@ -152,6 +158,9 @@ final class NatalGiftStore
                 if (self::normalizeToken((string) ($row['claim_token'] ?? '')) !== $token) {
                     continue;
                 }
+                if (!empty($row['declined'])) {
+                    return false;
+                }
                 $row['email'] = $email;
                 $row['email_at'] = time();
                 $wins[$id] = $row;
@@ -165,6 +174,9 @@ final class NatalGiftStore
         if ($previewSaved === true) {
             return ['ok' => true, 'error' => null];
         }
+        if ($previewSaved === false) {
+            return ['ok' => false, 'error' => 'token'];
+        }
 
         $saved = self::withLock(self::statePath(), function () use ($token, $email): bool {
             $state = self::readJson(self::statePath(), self::emptyState());
@@ -175,6 +187,9 @@ final class NatalGiftStore
                 }
                 if (self::normalizeToken((string) ($row['claim_token'] ?? '')) !== $token) {
                     continue;
+                }
+                if (!empty($row['declined'])) {
+                    return false;
                 }
                 $row['email'] = $email;
                 $row['email_at'] = time();
@@ -190,6 +205,94 @@ final class NatalGiftStore
         return $saved
             ? ['ok' => true, 'error' => null]
             : ['ok' => false, 'error' => 'token'];
+    }
+
+    /**
+     * Decline a gift after the winner confirms. Releases the prize only when
+     * no email was saved, so the next eligible natal calculation can win it.
+     *
+     * @return array{ok:bool, released:bool, error:?string}
+     */
+    public static function decline(string $claimToken): array
+    {
+        $token = self::normalizeToken($claimToken);
+        if ($token === '') {
+            return ['ok' => false, 'released' => false, 'error' => 'token'];
+        }
+
+        $previewResult = self::withLock(self::previewPath(), function () use ($token): ?array {
+            $preview = self::readJson(self::previewPath(), ['wins' => []]);
+            $wins = is_array($preview['wins'] ?? null) ? $preview['wins'] : [];
+            foreach ($wins as $id => $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                if (self::normalizeToken((string) ($row['claim_token'] ?? '')) !== $token) {
+                    continue;
+                }
+                $hasEmail = is_string($row['email'] ?? null) && trim((string) $row['email']) !== '';
+                if (!$hasEmail) {
+                    $row['declined'] = true;
+                    $row['declined_at'] = time();
+                    $wins[$id] = $row;
+                    $preview['wins'] = $wins;
+                    $preview['updated_at'] = time();
+                    self::writeJson(self::previewPath(), $preview);
+                }
+                return ['ok' => true, 'released' => !$hasEmail, 'error' => null];
+            }
+            return null;
+        });
+        if (is_array($previewResult)) {
+            return $previewResult;
+        }
+
+        return self::withLock(self::statePath(), function () use ($token): array {
+            $state = self::readJson(self::statePath(), self::emptyState());
+            $wins = is_array($state['wins'] ?? null) ? $state['wins'] : [];
+            foreach ($wins as $id => $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                if (self::normalizeToken((string) ($row['claim_token'] ?? '')) !== $token) {
+                    continue;
+                }
+                $hasEmail = is_string($row['email'] ?? null) && trim((string) $row['email']) !== '';
+                if ($hasEmail || !empty($row['declined'])) {
+                    return ['ok' => true, 'released' => false, 'error' => null];
+                }
+
+                $kinds = is_array($row['kinds'] ?? null) ? $row['kinds'] : [];
+                $winId = (string) ($row['id'] ?? $id);
+                $month = (string) ($row['month'] ?? '');
+
+                if (in_array('lifetime_first', $kinds, true) && ($state['lifetime_first_win_id'] ?? null) === $winId) {
+                    $state['lifetime_first_win_id'] = null;
+                }
+                if ($month !== '' && is_array($state['months'][$month] ?? null)) {
+                    $monthState = $state['months'][$month];
+                    if (in_array('month_first', $kinds, true) && ($monthState['first_win_id'] ?? null) === $winId) {
+                        $monthState['first_win_id'] = null;
+                    }
+                    if (in_array('month_random', $kinds, true) && ($monthState['random_win_id'] ?? null) === $winId) {
+                        $monthState['random_win_id'] = null;
+                        $monthState['random_locked'] = false;
+                    }
+                    $state['months'][$month] = $monthState;
+                }
+
+                $row['declined'] = true;
+                $row['declined_at'] = time();
+                $wins[$id] = $row;
+                $state['wins'] = $wins;
+                $state['updated_at'] = time();
+                self::writeJson(self::statePath(), $state);
+
+                return ['ok' => true, 'released' => true, 'error' => null];
+            }
+
+            return ['ok' => false, 'released' => false, 'error' => 'token'];
+        });
     }
 
     /**
