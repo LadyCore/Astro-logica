@@ -14,6 +14,8 @@ declare(strict_types=1);
 $root = dirname(__DIR__);
 require $root . '/bootstrap/app.php';
 
+use App\Services\NatalGiftDelivery;
+use App\Services\NatalGiftMailer;
 use App\Support\NatalGiftStore;
 use App\Support\PsychologicalReportPdfBranding;
 
@@ -223,25 +225,113 @@ $assert(is_array($previewAgain) && !empty($previewAgain['preview']), 'next previ
 $brand = PsychologicalReportPdfBranding::settings($config);
 $assert(($brand['pdf_footer_label'] ?? '') === 'Astro-lógica', 'future gift PDF footer stays Astro-lógica');
 
+$natalController = (string) file_get_contents($root . '/app/Controllers/NatalController.php');
+$assert(!str_contains($natalController, 'NatalReportClient'), 'chart calculation does not start a natal report');
+$assert(!str_contains($natalController, 'psychological_report'), 'chart calculation does not request a psychological report');
+
+// Delivery dry run: stubbed report and outbox mail. No /natal/report call.
+$config['natal_gift']['preview'] = false;
+$config['natal_gift']['delivery_dry_run'] = true;
+NatalGiftStore::resetForTests();
+NatalGiftStore::setDirectory($tmp);
+NatalGiftDelivery::setHooks(null, null);
+$deliveryWin = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($deliveryWin), 'delivery path starts with a real winner');
+$deliverySave = NatalGiftStore::saveEmail((string) $deliveryWin['claim_token'], 'ganadora@example.com');
+$assert(($deliverySave['ok'] ?? false) === true, 'delivery winner email saved');
+$generatorCalls = 0;
+NatalGiftDelivery::setHooks(static function (array $birth, string $winId) use (&$generatorCalls): array {
+    $generatorCalls++;
+    return [
+        'ok' => true,
+        'job_id' => 'stub-' . $winId,
+        'markdown' => "# Stub natal report\n\nEnglish reading for " . (string) ($birth['name'] ?? '') . ".\n",
+        'error' => null,
+    ];
+});
+$delivered = NatalGiftDelivery::afterEmailSaved($config, (string) $deliveryWin['claim_token']);
+$assert(($delivered['ok'] ?? false) === true && ($delivered['status'] ?? '') === 'dry_run', 'dry-run delivery completes without sending mail');
+$assert($generatorCalls === 1, 'dry-run delivery uses the stub generator');
+$deliveryState = NatalGiftStore::readState();
+$deliveryRow = $deliveryState['wins'][$deliveryWin['win_id']] ?? [];
+$assert(($deliveryRow['email'] ?? null) === 'ganadora@example.com', 'delivery keeps the winner email');
+$assert(is_array($deliveryRow['birth'] ?? null) && ($deliveryRow['birth']['city'] ?? '') === 'Buenos Aires', 'delivery keeps the stored birth data');
+$assert(($deliveryRow['delivery']['mailed_to'] ?? null) === NatalGiftMailer::TO, 'handoff is addressed to Euge');
+$outboxFiles = glob($tmp . '/outbox/*.json') ?: [];
+$assert($outboxFiles !== [], 'dry-run handoff is written to the local outbox');
+$outbox = json_decode((string) file_get_contents($outboxFiles[0]), true);
+$assert(is_array($outbox) && ($outbox['to'] ?? '') === 'astro.logica.uge@gmail.com', 'outbox recipient is Euge');
+$assert(is_array($outbox) && str_contains((string) ($outbox['body'] ?? ''), 'ganadora@example.com'), 'handoff includes the winner email');
+$assert(is_array($outbox) && str_contains((string) ($outbox['body'] ?? ''), 'Stub natal report'), 'handoff includes the English report');
+$assert(is_array($outbox) && ($outbox['to'] ?? '') !== 'ganadora@example.com', 'handoff is not addressed to the winner');
+
+$mailFailWin = NatalGiftStore::considerSuccessfulNatal($config, $form);
+// First later calculation may lose; force a later winner only if needed.
+if (!is_array($mailFailWin)) {
+    NatalGiftStore::setRng(static fn (int $min, int $max): int => $min);
+    $mailFailWin = NatalGiftStore::considerSuccessfulNatal($config, $form);
+}
+$assert(is_array($mailFailWin), 'mail-failure path has a winner');
+NatalGiftStore::saveEmail((string) $mailFailWin['claim_token'], 'otra@example.com');
+NatalGiftDelivery::setHooks(
+    static fn (array $birth, string $winId): array => [
+        'ok' => true,
+        'job_id' => 'stub-mail-' . $winId,
+        'markdown' => "# Kept report\n",
+        'error' => null,
+    ],
+    static fn (array $win, string $markdown, bool $dryRun): array => ['ok' => false, 'error' => 'mail_failed'],
+);
+$mailFailed = NatalGiftDelivery::afterEmailSaved($config, (string) $mailFailWin['claim_token']);
+$assert(($mailFailed['ok'] ?? true) === false && ($mailFailed['status'] ?? '') === 'failed', 'mail failure is recorded');
+$afterMailFail = NatalGiftStore::readState();
+$failedRow = $afterMailFail['wins'][$mailFailWin['win_id']] ?? [];
+$assert(($failedRow['email'] ?? null) === 'otra@example.com', 'mail failure keeps the saved email');
+$assert(is_array($failedRow['birth'] ?? null), 'mail failure keeps the birth data');
+$assert(($failedRow['delivery']['status'] ?? '') === 'failed', 'mail failure stays retryable');
+$assert(is_readable($tmp . '/reports/' . $mailFailWin['win_id'] . '.md'), 'mail failure keeps the generated report');
+
+$config['natal_gift']['preview'] = true;
+$previewDelivery = NatalGiftStore::considerSuccessfulNatal($config, $form);
+NatalGiftStore::saveEmail((string) $previewDelivery['claim_token'], 'vista@example.com');
+$previewGeneratorCalls = 0;
+NatalGiftDelivery::setHooks(static function () use (&$previewGeneratorCalls): array {
+    $previewGeneratorCalls++;
+    return ['ok' => false, 'job_id' => null, 'markdown' => null, 'error' => 'preview_must_not_generate'];
+});
+$previewHandoff = NatalGiftDelivery::afterEmailSaved($config, (string) $previewDelivery['claim_token']);
+$assert(($previewHandoff['skipped'] ?? false) === true && ($previewHandoff['status'] ?? '') === 'preview', 'preview email does not start delivery');
+$assert($previewGeneratorCalls === 0, 'preview email does not generate a report');
+NatalGiftDelivery::setHooks(null, null);
+
+$es = (string) file_get_contents($root . '/config/lang/es.php');
+$assert(str_contains($es, 'Dejanos tu correo: te enviamos el PDF más adelante.'), 'popup still promises the PDF by email');
+$assert(str_contains($es, 'Gracias. Guardamos tu correo para enviarte la lectura natal.'), 'thanks copy still says the site will send the reading');
 $src = (string) file_get_contents($root . '/app/Support/NatalGiftStore.php')
     . (string) file_get_contents($root . '/app/Controllers/NatalGiftController.php')
-    . (string) file_get_contents($root . '/app/Controllers/NatalController.php');
-$assert(!str_contains($src, '/natal/report'), 'gift flow does not call natal report API');
+    . $natalController;
 $assert(!str_contains($src, 'RANDOM_MAX'), 'gift selection has no capped random index');
 $assert(!str_contains($src, 'Reservoir sampling'), 'gift selection does not replace a shown random winner');
 $popupJs = (string) file_get_contents($root . '/public/assets/js/natal-gift.js');
 $popupView = (string) file_get_contents($root . '/app/Views/partials/natal-gift-popup.php');
 $assert(!str_contains($popupJs, 'window.confirm') && !str_contains($popupJs, 'confirm('), 'decline uses a page popup, not a browser confirm');
 $assert(str_contains($popupView, 'natal-gift-confirm-root'), 'second confirmation popup is on the page');
-$es = (string) file_get_contents($root . '/config/lang/es.php');
 $assert(str_contains($es, '¿Estás seguro de que querés perder tu premio?'), 'Spanish confirm copy uses seguro and voseo');
 $assert(!str_contains($es, 'Estás segura'), 'Spanish confirm copy is not gendered as segura');
 
 NatalGiftStore::resetForTests();
 NatalGiftStore::setDirectory(null);
-foreach (glob($tmp . '/*') ?: [] as $file) {
-    @unlink($file);
-}
+$wipe = static function (string $dir) use (&$wipe): void {
+    foreach (glob($dir . '/*') ?: [] as $path) {
+        if (is_dir($path)) {
+            $wipe($path);
+            @rmdir($path);
+            continue;
+        }
+        @unlink($path);
+    }
+};
+$wipe($tmp);
 @rmdir($tmp);
 
 if ($fail > 0) {

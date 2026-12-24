@@ -146,7 +146,7 @@ Natal psychological reports from FreeAstroAPI (when wired) must use `App\Support
 
 ## Natal gift popup
 
-After a successful **Carta Astral** calculation, a winner sees a page popup (not inside the chat panel) asking for an email so the full natal reading PDF can be sent later. This step only selects the winner and stores the email. It does **not** call FreeAstroAPI `/natal/report` and does **not** send the PDF.
+After a successful **Carta Astral** calculation, a winner sees a page popup (not inside the chat panel) asking for an email so the full natal reading PDF can be sent later. When a real winner saves an email, the site generates the full English natal report from the birth data stored with that win and emails the report plus the winner’s address to `astro.logica.uge@gmail.com`. The report is not emailed to the winner. Preview mode does not generate a report or spend a credit. If generation or mail fails, the email and birth data stay saved and `php scripts/retry-natal-gift-delivery.php` can retry.
 
 Winner rules (calendar month in `America/Argentina/Buenos_Aires`):
 
@@ -160,6 +160,8 @@ Ledger: JSON under `storage/cache/natal-gift/` (Hostinger-friendly; keep the dir
 
 ### Preview without spending the credit
 
-Set `NATAL_GIFT_PREVIEW=1` in `.env` and restart PHP. Every successful natal calculation then shows the popup, with a preview note. Preview claims go to `storage/cache/natal-gift/preview.json` and do **not** mark the real first winner.
+Set `NATAL_GIFT_PREVIEW=1` in `.env` and restart PHP. Every successful natal calculation then shows the popup, with a preview note. Preview claims go to `storage/cache/natal-gift/preview.json` and do **not** mark the real first winner. Saving a preview email does not generate a report.
+
+`NATAL_GIFT_DELIVERY_DRY_RUN=1` writes the handoff under `storage/cache/natal-gift/outbox/` and does not call the report API or send mail. The handoff uses the same `MAIL_DRIVER` / SMTP settings as visitor feedback.
 
 Turn preview off: set `NATAL_GIFT_PREVIEW=0` (or remove the variable) and restart PHP. Production should keep preview off.

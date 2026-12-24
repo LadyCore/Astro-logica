@@ -8,7 +8,8 @@ namespace App\Support;
  * Monthly natal-chart gift: winner selection + email capture.
  *
  * Hostinger-friendly JSON under storage/cache/natal-gift/.
- * Does not call FreeAstroAPI and does not send mail or PDFs.
+ * Winner selection and email capture live here. Report generation and the
+ * handoff mail to Euge are handled by NatalGiftDelivery after an email is saved.
  *
  * Rules (calendar month in America/Argentina/Buenos_Aires):
  * - The very first successful natal calculation on the site wins.
@@ -193,6 +194,17 @@ final class NatalGiftStore
                 }
                 $row['email'] = $email;
                 $row['email_at'] = time();
+                $delivery = is_array($row['delivery'] ?? null) ? $row['delivery'] : [];
+                if (($delivery['status'] ?? '') !== 'mailed' && ($delivery['status'] ?? '') !== 'dry_run') {
+                    $row['delivery'] = [
+                        'status' => 'pending',
+                        'stage' => 'email',
+                        'error' => null,
+                        'attempts' => (int) ($delivery['attempts'] ?? 0),
+                        'job_id' => $delivery['job_id'] ?? null,
+                        'updated_at' => time(),
+                    ];
+                }
                 $wins[$id] = $row;
                 $state['wins'] = $wins;
                 $state['updated_at'] = time();
@@ -205,6 +217,113 @@ final class NatalGiftStore
         return $saved
             ? ['ok' => true, 'error' => null]
             : ['ok' => false, 'error' => 'token'];
+    }
+
+    /**
+     * Look up a saved claim without exposing it in the UI.
+     *
+     * @return array{preview:bool, win:array<string, mixed>}|null
+     */
+    public static function findClaim(string $claimToken): ?array
+    {
+        $token = self::normalizeToken($claimToken);
+        if ($token === '') {
+            return null;
+        }
+
+        $preview = self::readJson(self::previewPath(), ['wins' => []]);
+        $previewWins = is_array($preview['wins'] ?? null) ? $preview['wins'] : [];
+        foreach ($previewWins as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            if (self::normalizeToken((string) ($row['claim_token'] ?? '')) === $token) {
+                return ['preview' => true, 'win' => $row];
+            }
+        }
+
+        $state = self::readJson(self::statePath(), self::emptyState());
+        $wins = is_array($state['wins'] ?? null) ? $state['wins'] : [];
+        foreach ($wins as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            if (self::normalizeToken((string) ($row['claim_token'] ?? '')) === $token) {
+                return ['preview' => false, 'win' => $row];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Real wins that saved an email and still need report generation or mail.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function pendingDeliveries(): array
+    {
+        $state = self::readJson(self::statePath(), self::emptyState());
+        $wins = is_array($state['wins'] ?? null) ? $state['wins'] : [];
+        $pending = [];
+        foreach ($wins as $row) {
+            if (!is_array($row) || !empty($row['preview']) || !empty($row['declined'])) {
+                continue;
+            }
+            $email = is_string($row['email'] ?? null) ? trim((string) $row['email']) : '';
+            if ($email === '') {
+                continue;
+            }
+            $status = (string) (($row['delivery']['status'] ?? '') ?: 'pending');
+            if ($status === 'mailed' || $status === 'dry_run') {
+                continue;
+            }
+            $pending[] = $row;
+        }
+        return $pending;
+    }
+
+    /**
+     * Record delivery progress. Email and birth data stay on the win.
+     *
+     * @param array<string, mixed> $delivery
+     */
+    public static function recordDelivery(string $winId, array $delivery): bool
+    {
+        if ($winId === '') {
+            return false;
+        }
+
+        return self::withLock(self::statePath(), function () use ($winId, $delivery): bool {
+            $state = self::readJson(self::statePath(), self::emptyState());
+            $wins = is_array($state['wins'] ?? null) ? $state['wins'] : [];
+            if (!isset($wins[$winId]) || !is_array($wins[$winId])) {
+                return false;
+            }
+            $wins[$winId]['delivery'] = $delivery;
+            $state['wins'] = $wins;
+            $state['updated_at'] = time();
+            self::writeJson(self::statePath(), $state);
+            return true;
+        });
+    }
+
+    public static function reportsDir(): string
+    {
+        $dir = self::storeDir() . '/reports';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        return $dir;
+    }
+
+    public static function outboxDir(): string
+    {
+        $dir = self::storeDir() . '/outbox';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        return $dir;
     }
 
     /**

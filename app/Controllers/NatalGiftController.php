@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Services\NatalGiftDelivery;
 use App\Support\NatalGiftStore;
 
 /**
  * Collect the winner email for the natal reading gift.
- * Stores the address only — does not send mail or request a FreeAstroAPI report.
+ * After a real save, delivery hands the English report and that email to Euge.
+ * Preview saves stay on the preview ledger and do not generate a report.
  */
 final class NatalGiftController extends Controller
 {
@@ -39,6 +41,12 @@ final class NatalGiftController extends Controller
             $key = $result['error'] === 'email' ? 'gift.error_email' : 'gift.error';
             $this->json(422, ['ok' => false, 'error' => $result['error'], 'message' => $this->t($key)]);
             return;
+        }
+
+        try {
+            NatalGiftDelivery::afterEmailSaved($this->config, $token);
+        } catch (\Throwable) {
+            // The email and birth data stay saved so delivery can be retried.
         }
 
         $this->json(200, ['ok' => true, 'message' => $this->t('gift.thanks')]);
