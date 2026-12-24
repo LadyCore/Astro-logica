@@ -13,22 +13,36 @@ namespace App\Support;
  * Rules (calendar month in America/Argentina/Buenos_Aires):
  * - The very first successful natal calculation on the site wins.
  * - After that, the first natal calculation of each month wins.
- * - One later natal calculation that same month wins at random
- *   (index drawn when the month opens, from 2..RANDOM_MAX).
+ * - One later natal calculation that same month wins at random.
+ *   Later calculations are chosen by reservoir sampling, with no upper cap,
+ *   so any later calculation can win and a month with at least one later
+ *   calculation always has a random winner.
  *
  * Preview mode records claims in preview.json and never mutates the real ledger.
  */
 final class NatalGiftStore
 {
     public const TIMEZONE = 'America/Argentina/Buenos_Aires';
-    public const RANDOM_MAX_DEFAULT = 12;
     public const MAX_EMAIL = 120;
 
     private static ?string $dirOverride = null;
 
+    /** @var callable(int,int):int|null */
+    private static $rng = null;
+
     public static function setDirectory(?string $dir): void
     {
         self::$dirOverride = $dir;
+    }
+
+    /**
+     * Test hook. Pass null to restore random_int().
+     *
+     * @param callable(int,int):int|null $rng
+     */
+    public static function setRng(?callable $rng): void
+    {
+        self::$rng = $rng;
     }
 
     /**
@@ -60,8 +74,9 @@ final class NatalGiftStore
             $month = $now->format('Y-m');
             $monthState = self::monthState($state, $month, $config);
 
+            self::lockFinishedMonths($state, $month);
+
             $monthState['calc_count'] = (int) $monthState['calc_count'] + 1;
-            $count = (int) $monthState['calc_count'];
 
             $kinds = [];
             if (($state['lifetime_first_win_id'] ?? null) === null) {
@@ -69,11 +84,15 @@ final class NatalGiftStore
             }
             if (($monthState['first_win_id'] ?? null) === null) {
                 $kinds[] = 'month_first';
-            } elseif (
-                ($monthState['random_win_id'] ?? null) === null
-                && $count === (int) $monthState['random_target']
-            ) {
-                $kinds[] = 'month_random';
+            } elseif (empty($monthState['random_locked'])) {
+                $monthState['later_count'] = (int) $monthState['later_count'] + 1;
+                $laterCount = (int) $monthState['later_count'];
+                // Reservoir sampling: the k-th later calc becomes the winner with probability 1/k.
+                // The first later calc always seeds the winner, so a month with any later
+                // calculation always has a random gift, and later calcs (including after #12) can take it.
+                if ($laterCount === 1 || self::drawInt(1, $laterCount) === 1) {
+                    $kinds[] = 'month_random';
+                }
             }
 
             $win = null;
@@ -193,6 +212,7 @@ final class NatalGiftStore
 
     public static function resetForTests(): void
     {
+        self::$rng = null;
         foreach ([self::statePath(), self::previewPath(), self::lockPath(self::statePath()), self::lockPath(self::previewPath())] as $path) {
             if (is_file($path)) {
                 @unlink($path);
@@ -286,45 +306,72 @@ final class NatalGiftStore
     /**
      * @param array<string, mixed> $state
      * @param array<string, mixed> $config
-     * @return array{calc_count:int, random_target:int, first_win_id:?string, random_win_id:?string}
+     * @return array{calc_count:int, later_count:int, first_win_id:?string, random_win_id:?string, random_locked:bool}
      */
     private static function monthState(array $state, string $month, array $config): array
     {
+        unset($config);
         $existing = $state['months'][$month] ?? null;
-        if (is_array($existing) && isset($existing['calc_count'], $existing['random_target'])) {
+        if (is_array($existing) && isset($existing['calc_count'])) {
+            $calcCount = max(0, (int) $existing['calc_count']);
+            $laterCount = isset($existing['later_count'])
+                ? max(0, (int) $existing['later_count'])
+                : max(0, $calcCount - 1);
+            $randomWin = isset($existing['random_win_id']) && is_string($existing['random_win_id'])
+                ? $existing['random_win_id']
+                : null;
+            // Old ledgers drew a capped index. If that gift was never awarded, keep the
+            // month open so reservoir sampling can still award a later calculation.
+            $locked = !empty($existing['random_locked']);
+            if (!$locked && isset($existing['random_target']) && $randomWin !== null && !isset($existing['later_count'])) {
+                $locked = true;
+            }
+
             return [
-                'calc_count' => max(0, (int) $existing['calc_count']),
-                'random_target' => max(2, (int) $existing['random_target']),
+                'calc_count' => $calcCount,
+                'later_count' => $laterCount,
                 'first_win_id' => isset($existing['first_win_id']) && is_string($existing['first_win_id'])
                     ? $existing['first_win_id']
                     : null,
-                'random_win_id' => isset($existing['random_win_id']) && is_string($existing['random_win_id'])
-                    ? $existing['random_win_id']
-                    : null,
+                'random_win_id' => $randomWin,
+                'random_locked' => $locked,
             ];
         }
 
         return [
             'calc_count' => 0,
-            'random_target' => self::drawRandomTarget($config),
+            'later_count' => 0,
             'first_win_id' => null,
             'random_win_id' => null,
+            'random_locked' => false,
         ];
     }
 
     /**
-     * @param array<string, mixed> $config
+     * When the calendar month changes, lock the previous month's random winner.
+     *
+     * @param array<string, mixed> $state
      */
-    private static function drawRandomTarget(array $config): int
+    private static function lockFinishedMonths(array &$state, string $currentMonth): void
     {
-        $gift = is_array($config['natal_gift'] ?? null) ? $config['natal_gift'] : [];
-        $forced = (int) ($gift['random_target'] ?? 0);
-        if ($forced >= 2) {
-            return $forced;
+        if (!is_array($state['months'] ?? null)) {
+            return;
         }
-        $max = (int) ($gift['random_max'] ?? self::RANDOM_MAX_DEFAULT);
-        $max = max(2, min(60, $max));
-        return random_int(2, $max);
+        foreach ($state['months'] as $key => $row) {
+            if (!is_string($key) || $key === $currentMonth || !is_array($row)) {
+                continue;
+            }
+            $row['random_locked'] = true;
+            $state['months'][$key] = $row;
+        }
+    }
+
+    private static function drawInt(int $min, int $max): int
+    {
+        if (self::$rng !== null) {
+            return (int) (self::$rng)($min, $max);
+        }
+        return random_int($min, $max);
     }
 
     /**

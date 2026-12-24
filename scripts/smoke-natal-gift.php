@@ -35,8 +35,6 @@ $config = require $root . '/config/app.php';
 $config['timezone'] = 'America/Argentina/Buenos_Aires';
 $config['natal_gift'] = [
     'preview' => false,
-    'random_max' => 12,
-    'random_target' => 4,
 ];
 
 $form = [
@@ -53,28 +51,30 @@ $form = [
     'tz_str' => 'America/Argentina/Buenos_Aires',
 ];
 
+$month = (new DateTimeImmutable('now', new DateTimeZone('America/Argentina/Buenos_Aires')))->format('Y-m');
+
 $first = NatalGiftStore::considerSuccessfulNatal($config, $form);
 $assert(is_array($first), 'first natal calculation wins');
 $assert(in_array('lifetime_first', $first['kinds'] ?? [], true), 'first win includes lifetime_first');
 $assert(in_array('month_first', $first['kinds'] ?? [], true), 'first win includes month_first');
 $assert(($first['preview'] ?? true) === false, 'first win is not preview');
 
+$stateAfterFirst = NatalGiftStore::readState();
+$assert(($stateAfterFirst['months'][$month]['random_win_id'] ?? null) === null, 'one calculation does not award the random gift');
+
+// Keep later replacements from firing so a non-winning later calc can be observed.
+NatalGiftStore::setRng(static fn (int $min, int $max): int => $max);
+
 $second = NatalGiftStore::considerSuccessfulNatal($config, $form);
-$assert($second === null, 'later non-target calculation does not win');
+$assert(is_array($second), 'the only later calculation wins the random gift');
+$assert(($second['kinds'] ?? []) === ['month_random'], 'second win is month_random');
 
 $third = NatalGiftStore::considerSuccessfulNatal($config, $form);
-$assert($third === null, 'third calculation still not the random target');
-
-$fourth = NatalGiftStore::considerSuccessfulNatal($config, $form);
-$assert(is_array($fourth), 'random later calculation wins');
-$assert(($fourth['kinds'] ?? []) === ['month_random'], 'fourth win is month_random');
-
-$fifth = NatalGiftStore::considerSuccessfulNatal($config, $form);
-$assert($fifth === null, 'after random winner, later calculation does not win');
+$assert($third === null, 'later calculation that loses the random draw does not win');
 
 $state = NatalGiftStore::readState();
-$month = (new DateTimeImmutable('now', new DateTimeZone('America/Argentina/Buenos_Aires')))->format('Y-m');
-$assert(($state['months'][$month]['calc_count'] ?? 0) === 5, 'real ledger counted five calculations');
+$assert(($state['months'][$month]['calc_count'] ?? 0) === 3, 'real ledger counted three calculations');
+$assert(($state['months'][$month]['random_win_id'] ?? null) === ($second['win_id'] ?? null), 'random winner stays the first later calc when later draws lose');
 $assert(($state['lifetime_first_win_id'] ?? null) === ($first['win_id'] ?? null), 'lifetime first recorded');
 
 $emailOk = NatalGiftStore::saveEmail((string) $first['claim_token'], 'ganadora@example.com');
@@ -101,6 +101,25 @@ $afterPreviewEmail = NatalGiftStore::readState();
 $realWin = $afterPreviewEmail['wins'][$first['win_id']] ?? [];
 $assert(($realWin['email'] ?? null) === 'ganadora@example.com', 'preview email does not overwrite the real winner');
 
+// Fresh ledger: a calculation after the 12th can still take the random gift.
+NatalGiftStore::resetForTests();
+NatalGiftStore::setDirectory($tmp);
+$config['natal_gift']['preview'] = false;
+NatalGiftStore::setRng(static fn (int $min, int $max): int => $min); // always replace
+$lateWinner = null;
+for ($i = 1; $i <= 15; $i++) {
+    $result = NatalGiftStore::considerSuccessfulNatal($config, $form);
+    if ($i === 15) {
+        $lateWinner = $result;
+    }
+}
+$assert(is_array($lateWinner), 'fifteenth calculation can win');
+$assert(($lateWinner['kinds'] ?? []) === ['month_random'], 'fifteenth win is month_random');
+$lateState = NatalGiftStore::readState();
+$assert(($lateState['months'][$month]['calc_count'] ?? 0) === 15, 'ledger counted fifteen calculations');
+$assert(($lateState['months'][$month]['random_win_id'] ?? null) === ($lateWinner['win_id'] ?? null), 'random winner can be a calculation after the twelfth');
+$assert(($lateState['months'][$month]['later_count'] ?? 0) === 14, 'fourteen later calculations were eligible');
+
 $brand = PsychologicalReportPdfBranding::settings($config);
 $assert(($brand['pdf_footer_label'] ?? '') === 'Astro-lógica', 'future gift PDF footer stays Astro-lógica');
 
@@ -108,6 +127,7 @@ $src = (string) file_get_contents($root . '/app/Support/NatalGiftStore.php')
     . (string) file_get_contents($root . '/app/Controllers/NatalGiftController.php')
     . (string) file_get_contents($root . '/app/Controllers/NatalController.php');
 $assert(!str_contains($src, '/natal/report'), 'gift flow does not call natal report API');
+$assert(!str_contains($src, 'RANDOM_MAX'), 'gift selection has no capped random index');
 
 NatalGiftStore::resetForTests();
 NatalGiftStore::setDirectory(null);
