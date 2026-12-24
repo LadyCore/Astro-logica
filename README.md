@@ -59,14 +59,16 @@ Paid packs are listed at `/productos` (nav **Productos**): chat pack +3 and one 
 
 ## Productos y servicios (hidden)
 
-A later nav button **Productos y servicios** is prepared at `/productos-y-servicios` with empty slots for reading combos and Pinterest, plus a tarot outbound link. It stays hidden while `PRODUCTOS_SERVICIOS_ENABLED` is off (default). Do not invent URLs.
+A later nav button **Productos y servicios** is prepared at `/productos-y-servicios` with an empty slot for reading combos, plus Pinterest and tarot outbound links. It stays hidden while `PRODUCTOS_SERVICIOS_ENABLED` is off (default). Do not invent URLs.
+
+Pinterest is the clean profile URL: `PINTEREST_URL=https://www.pinterest.com/astrologicauge/` (no `invite_code` or `sender` query).
 
 Tarot outbound is Linktree only: `TAROT_OUTBOUND_URL=https://linktr.ee/astrologica.witch` (no share-tracking query). Do not point this slot at Mercado Libre.
 
 To enable later:
 
 1. Set `PRODUCTOS_SERVICIOS_ENABLED=1`.
-2. Fill `PINTEREST_URL` with the real Pinterest account URL.
+2. Keep `PINTEREST_URL` on the clean profile URL above.
 3. Keep `TAROT_OUTBOUND_URL` on the Linktree URL above.
 4. Add reading combos in `config/app.php` → `productos_servicios.reading_combos` only when they exist. Leave the list empty until then.
 

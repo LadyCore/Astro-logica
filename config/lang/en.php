@@ -284,6 +284,7 @@ return [
     'servicios.combos.empty' => 'No reading combos are published yet.',
     'servicios.pinterest.kicker' => 'Pinterest',
     'servicios.pinterest.title' => 'Pinterest account',
+    'servicios.pinterest.lead' => 'The public Astro-lógica profile.',
     'servicios.pinterest.pending' => 'The Pinterest link will appear once the account URL is set.',
     'servicios.pinterest.cta' => 'See on Pinterest',
     'servicios.pinterest.disabled' => 'Link pending',

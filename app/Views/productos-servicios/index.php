@@ -1,7 +1,7 @@
 <?php
 /**
- * Prepared Productos y servicios catalog. Combos and Pinterest stay empty until filled.
- * Tarot outbound uses the configured Linktree URL when present.
+ * Prepared Productos y servicios catalog. Combos stay empty until filled.
+ * Pinterest and tarot outbound use the configured clean URLs when present.
  *
  * @var list<array{title: string, lead: string}> $readingCombos
  * @var string|null $pinterestUrl
@@ -44,6 +44,9 @@ $h = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES, '
     <article class="servicios-card" id="servicios-pinterest">
       <p class="servicios-card-kicker"><?= $h($t('servicios.pinterest.kicker')) ?></p>
       <h2 class="servicios-card-title"><?= $h($t('servicios.pinterest.title')) ?></h2>
+      <?php if ($pinterestUrl !== null): ?>
+        <p class="servicios-slot-empty"><?= $h($t('servicios.pinterest.lead')) ?></p>
+      <?php endif; ?>
       <?php if ($pinterestUrl === null): ?>
         <p class="servicios-slot-empty" data-slot="pinterest"><?= $h($t('servicios.pinterest.pending')) ?></p>
         <span class="astro-submit servicios-cta is-disabled" aria-disabled="true"><?= $h($t('servicios.pinterest.disabled')) ?></span>

@@ -284,6 +284,7 @@ return [
     'servicios.combos.empty' => 'Todavía no hay combos publicados.',
     'servicios.pinterest.kicker' => 'Pinterest',
     'servicios.pinterest.title' => 'Cuenta de Pinterest',
+    'servicios.pinterest.lead' => 'El perfil público de Astro-lógica.',
     'servicios.pinterest.pending' => 'El enlace de Pinterest se publica cuando esté la URL de la cuenta.',
     'servicios.pinterest.cta' => 'Ver en Pinterest',
     'servicios.pinterest.disabled' => 'Enlace pendiente',
