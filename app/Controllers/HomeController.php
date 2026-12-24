@@ -14,6 +14,7 @@ final class HomeController extends Controller
     {
         $astro = new AstroService($this->config);
         $sky = $astro->getDailySky();
+        $seasonMoment = $this->seasonMoment();
 
         $isEs = $this->lang() !== 'en';
         $formatter = new \IntlDateFormatter(
@@ -41,7 +42,7 @@ final class HomeController extends Controller
             'usingLiveApi' => $usingLiveApi,
             'showDemoNoKeyBadge' => $showDemoNoKeyBadge,
             'skySourceLabel' => $skySourceLabel,
-            'season' => $this->zodiacSeason($astro, $this->seasonMoment()),
+            'season' => $this->zodiacSeason($astro, $seasonMoment),
             'chineseYear' => $this->chineseYearOfMoment($astro, $sky->moment),
             'pageClass' => 'page-home',
             'activeNav' => 'inicio',
@@ -126,6 +127,6 @@ final class HomeController extends Controller
     {
         $tz = (string) ($this->config['timezone'] ?? 'America/Argentina/Buenos_Aires');
 
-        return SolarSeason::forMoment($moment, $astro->getSolarIngresses(), $tz);
+        return SolarSeason::forMoment($moment, $astro->getSolarIngresses($moment), $tz);
     }
 }

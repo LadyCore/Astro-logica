@@ -817,37 +817,50 @@ final class AstroService
      * Tropical Sun ingresses for the home season block.
      *
      * Starts from the verified table in config/solar_ingress.php so Hostinger
-     * keeps working without a live call. When a key is present, the current
-     * and next ingress are refreshed from GET /api/v1/sky-events and cached
-     * under storage/cache/. API failure leaves the verified table in place.
+     * keeps working without a live call. When a key is present, sky-events
+     * refreshes the current and next ingress and can fill years outside the
+     * table. Results are cached under storage/cache/. If a moment is not
+     * bracketed by verified ingresses, the list is returned as-is and the
+     * home page must not invent a season.
      *
      * @return list<array{sign:string,at:string}>
      */
-    public function getSolarIngresses(): array
+    public function getSolarIngresses(?\DateTimeImmutable $moment = null): array
     {
+        $tzName = $this->appTimezone();
+        $tz = new \DateTimeZone($tzName);
+        $moment ??= new \DateTimeImmutable('now', $tz);
+
         $bundled = $this->bundledSolarIngresses();
         $cached = $this->readSolarIngressCache();
-        if ($cached !== null) {
-            return $this->mergeSolarIngresses($bundled, $cached);
+        $known = $cached !== null
+            ? $this->mergeSolarIngresses($bundled, $cached)
+            : $bundled;
+
+        if ($this->hasApiKey() && $cached === null) {
+            $refreshed = $this->refreshCurrentSolarIngresses($known, $moment);
+            if ($refreshed !== []) {
+                $known = $this->mergeSolarIngresses($known, $refreshed);
+                $this->writeSolarIngressCache($known);
+            }
         }
 
-        if (!$this->hasApiKey() || $bundled === []) {
-            return $bundled;
+        if (!\App\Support\SolarSeason::covers($moment, $known, $tzName) && $this->hasApiKey()) {
+            $filled = $this->fetchSolarIngressesAround($moment);
+            if ($filled !== []) {
+                $known = $this->mergeSolarIngresses($known, $filled);
+                $this->writeSolarIngressCache($known);
+            }
         }
 
-        $refreshed = $this->refreshCurrentSolarIngresses($bundled);
-        if ($refreshed !== []) {
-            $merged = $this->mergeSolarIngresses($bundled, $refreshed);
-            $this->writeSolarIngressCache($merged);
-            return $merged;
+        if (!\App\Support\SolarSeason::covers($moment, $known, $tzName)) {
+            $stale = $this->readSolarIngressCache(allowExpired: true);
+            if ($stale !== null) {
+                $known = $this->mergeSolarIngresses($known, $stale);
+            }
         }
 
-        $stale = $this->readSolarIngressCache(allowExpired: true);
-        if ($stale !== null) {
-            return $this->mergeSolarIngresses($bundled, $stale);
-        }
-
-        return $bundled;
+        return $known;
     }
 
     /**
@@ -2079,11 +2092,11 @@ final class AstroService
      * @param list<array{sign:string,at:string}> $bundled
      * @return list<array{sign:string,at:string}>
      */
-    private function refreshCurrentSolarIngresses(array $bundled): array
+    private function refreshCurrentSolarIngresses(array $bundled, ?\DateTimeImmutable $moment = null): array
     {
         $tzName = $this->appTimezone();
         $tz = new \DateTimeZone($tzName);
-        $now = new \DateTimeImmutable('now', $tz);
+        $now = ($moment ?? new \DateTimeImmutable('now', $tz))->setTimezone($tz);
         $parsed = [];
         foreach ($bundled as $i => $row) {
             try {
@@ -2123,6 +2136,89 @@ final class AstroService
             if ($live !== null) {
                 $found[] = $live;
             }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Fill a missing year from sky-events. Date hints only choose query days;
+     * stored times come from the API response.
+     *
+     * @return list<array{sign:string,at:string}>
+     */
+    private function fetchSolarIngressesAround(\DateTimeImmutable $moment): array
+    {
+        $tzName = $this->appTimezone();
+        $year = (int) $moment->setTimezone(new \DateTimeZone($tzName))->format('Y');
+        $found = [];
+        foreach ([$year - 1, $year, $year + 1] as $scanYear) {
+            $yearRows = $this->fetchSolarIngressesForYear($scanYear, $tzName);
+            // A partial year could skip a sign and keep the previous season too long.
+            if (count($yearRows) < 12) {
+                continue;
+            }
+            foreach ($yearRows as $row) {
+                $found[] = $row;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * @return list<array{sign:string,at:string}>
+     */
+    private function fetchSolarIngressesForYear(int $year, string $timezone): array
+    {
+        $cachePath = $this->chartCacheDir() . '/solar-ingress-' . $year . '.json';
+        if (is_readable($cachePath)) {
+            $raw = file_get_contents($cachePath);
+            $data = is_string($raw) ? json_decode($raw, true) : null;
+            if (is_array($data) && is_array($data['ingresses'] ?? null) && $data['ingresses'] !== []) {
+                $rows = [];
+                foreach ($data['ingresses'] as $row) {
+                    if (!is_array($row)) {
+                        continue;
+                    }
+                    $sign = strtolower(trim((string) ($row['sign'] ?? '')));
+                    $at = trim((string) ($row['at'] ?? ''));
+                    if ($sign !== '' && $at !== '') {
+                        $rows[] = ['sign' => $sign, 'at' => $at];
+                    }
+                }
+                if (count($rows) >= 12) {
+                    return $rows;
+                }
+            }
+        }
+
+        $found = [];
+        $seen = [];
+        foreach (\App\Support\SolarIngressHint::datesForYear($year, $timezone) as $hint) {
+            $hintAt = new \DateTimeImmutable($hint['date'] . ' 12:00:00', new \DateTimeZone($timezone));
+            $live = $this->fetchSunIngressNear($hintAt, $hint['sign'], $timezone);
+            if ($live === null) {
+                continue;
+            }
+            $key = $live['sign'] . '|' . $live['at'];
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $found[] = $live;
+            usleep(200000);
+        }
+
+        if (count($found) >= 12) {
+            $dir = $this->chartCacheDir();
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+            @file_put_contents(
+                $cachePath,
+                json_encode(['ingresses' => $found], JSON_UNESCAPED_UNICODE)
+            );
         }
 
         return $found;

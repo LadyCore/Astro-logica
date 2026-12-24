@@ -6,20 +6,21 @@ declare(strict_types=1);
  * Tropical Sun sign ingresses verified against FreeAstroAPI
  * GET /api/v1/sky-events (timezone America/Argentina/Buenos_Aires).
  *
- * Coverage: Aquarius 2024-01-20 11:07:20 ART through Aquarius 2032-01-20 09:31:17 ART.
+ * Coverage: Aquarius 2024-01-20 11:07:20 ART through Aquarius 2037-01-19 14:53:44 ART.
  * That is every season whose start and end fall inside this window:
- * from the Aquarius 2024 season through the Capricorn 2031 season.
+ * from the Aquarius 2024 season through the Capricorn 2036 season.
  *
- * These instants are the Hostinger-safe source of truth. Live sky-events
- * lookups may refresh the current and next ingress and are cached under
- * storage/cache/; if the API is unavailable the table below is used.
+ * These instants are the Hostinger-safe verified fallback. Live sky-events
+ * lookups refresh known ingresses and can fill later years into
+ * storage/cache/; if a year cannot be verified, the home page does not
+ * invent an ingress time.
  *
  * Capricorn 2026: 2026-12-21T17:50:13-03:00 (Euge: 21 Dec 2026 17:50 ART).
  */
 return [
     'timezone' => 'America/Argentina/Buenos_Aires',
     'covers_from' => '2024-01-20T11:07:20-03:00',
-    'covers_until' => '2032-01-20T09:31:17-03:00',
+    'covers_until' => '2037-01-19T14:53:44-03:00',
     'source' => 'FreeAstroAPI /api/v1/sky-events',
     'ingresses' => [
         ['sign' => 'aquarius', 'at' => '2024-01-20T11:07:20-03:00'],
@@ -119,5 +120,65 @@ return [
         ['sign' => 'sagittarius', 'at' => '2031-11-22T09:32:37-03:00'],
         ['sign' => 'capricorn', 'at' => '2031-12-21T22:55:33-03:00'],
         ['sign' => 'aquarius', 'at' => '2032-01-20T09:31:17-03:00'],
+        ['sign' => 'pisces', 'at' => '2032-02-18T23:32:12-03:00'],
+        ['sign' => 'aries', 'at' => '2032-03-19T22:21:53-03:00'],
+        ['sign' => 'taurus', 'at' => '2032-04-19T09:14:08-03:00'],
+        ['sign' => 'gemini', 'at' => '2032-05-20T08:14:59-03:00'],
+        ['sign' => 'cancer', 'at' => '2032-06-20T16:08:45-03:00'],
+        ['sign' => 'leo', 'at' => '2032-07-22T03:04:44-03:00'],
+        ['sign' => 'virgo', 'at' => '2032-08-22T10:18:19-03:00'],
+        ['sign' => 'libra', 'at' => '2032-09-22T08:10:52-03:00'],
+        ['sign' => 'scorpio', 'at' => '2032-10-22T17:46:13-03:00'],
+        ['sign' => 'sagittarius', 'at' => '2032-11-21T15:31:11-03:00'],
+        ['sign' => 'capricorn', 'at' => '2032-12-21T04:55:56-03:00'],
+        ['sign' => 'aquarius', 'at' => '2033-01-19T15:32:46-03:00'],
+        ['sign' => 'pisces', 'at' => '2033-02-18T05:33:48-03:00'],
+        ['sign' => 'aries', 'at' => '2033-03-20T04:22:43-03:00'],
+        ['sign' => 'taurus', 'at' => '2033-04-19T15:13:07-03:00'],
+        ['sign' => 'gemini', 'at' => '2033-05-20T14:10:58-03:00'],
+        ['sign' => 'cancer', 'at' => '2033-06-20T22:01:08-03:00'],
+        ['sign' => 'leo', 'at' => '2033-07-22T08:52:48-03:00'],
+        ['sign' => 'virgo', 'at' => '2033-08-22T16:01:50-03:00'],
+        ['sign' => 'libra', 'at' => '2033-09-22T13:51:40-03:00'],
+        ['sign' => 'scorpio', 'at' => '2033-10-22T23:27:36-03:00'],
+        ['sign' => 'sagittarius', 'at' => '2033-11-21T21:16:10-03:00'],
+        ['sign' => 'capricorn', 'at' => '2033-12-21T10:45:59-03:00'],
+        ['sign' => 'aquarius', 'at' => '2034-01-19T21:27:17-03:00'],
+        ['sign' => 'pisces', 'at' => '2034-02-18T11:30:11-03:00'],
+        ['sign' => 'aries', 'at' => '2034-03-20T10:17:29-03:00'],
+        ['sign' => 'taurus', 'at' => '2034-04-19T21:03:43-03:00'],
+        ['sign' => 'gemini', 'at' => '2034-05-20T19:56:53-03:00'],
+        ['sign' => 'cancer', 'at' => '2034-06-21T03:44:11-03:00'],
+        ['sign' => 'leo', 'at' => '2034-07-22T14:36:21-03:00'],
+        ['sign' => 'virgo', 'at' => '2034-08-22T21:47:46-03:00'],
+        ['sign' => 'libra', 'at' => '2034-09-22T19:39:34-03:00'],
+        ['sign' => 'scorpio', 'at' => '2034-10-23T05:16:27-03:00'],
+        ['sign' => 'sagittarius', 'at' => '2034-11-22T03:04:57-03:00'],
+        ['sign' => 'capricorn', 'at' => '2034-12-21T16:33:59-03:00'],
+        ['sign' => 'aquarius', 'at' => '2035-01-20T03:14:15-03:00'],
+        ['sign' => 'pisces', 'at' => '2035-02-18T17:16:09-03:00'],
+        ['sign' => 'aries', 'at' => '2035-03-20T16:02:43-03:00'],
+        ['sign' => 'taurus', 'at' => '2035-04-20T02:48:59-03:00'],
+        ['sign' => 'gemini', 'at' => '2035-05-21T01:43:27-03:00'],
+        ['sign' => 'cancer', 'at' => '2035-06-21T09:33:07-03:00'],
+        ['sign' => 'leo', 'at' => '2035-07-22T20:28:41-03:00'],
+        ['sign' => 'virgo', 'at' => '2035-08-23T03:44:10-03:00'],
+        ['sign' => 'libra', 'at' => '2035-09-23T01:38:56-03:00'],
+        ['sign' => 'scorpio', 'at' => '2035-10-23T11:16:09-03:00'],
+        ['sign' => 'sagittarius', 'at' => '2035-11-22T09:03:12-03:00'],
+        ['sign' => 'capricorn', 'at' => '2035-12-21T22:30:52-03:00'],
+        ['sign' => 'aquarius', 'at' => '2036-01-20T09:11:02-03:00'],
+        ['sign' => 'pisces', 'at' => '2036-02-18T23:14:17-03:00'],
+        ['sign' => 'aries', 'at' => '2036-03-19T22:02:50-03:00'],
+        ['sign' => 'taurus', 'at' => '2036-04-19T08:50:29-03:00'],
+        ['sign' => 'gemini', 'at' => '2036-05-20T07:44:52-03:00'],
+        ['sign' => 'cancer', 'at' => '2036-06-20T15:32:14-03:00'],
+        ['sign' => 'leo', 'at' => '2036-07-22T02:22:41-03:00'],
+        ['sign' => 'virgo', 'at' => '2036-08-22T09:32:24-03:00'],
+        ['sign' => 'libra', 'at' => '2036-09-22T07:23:19-03:00'],
+        ['sign' => 'scorpio', 'at' => '2036-10-22T16:58:50-03:00'],
+        ['sign' => 'sagittarius', 'at' => '2036-11-21T14:45:18-03:00'],
+        ['sign' => 'capricorn', 'at' => '2036-12-21T04:12:52-03:00'],
+        ['sign' => 'aquarius', 'at' => '2037-01-19T14:53:44-03:00'],
     ],
 ];

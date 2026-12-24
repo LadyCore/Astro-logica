@@ -236,7 +236,9 @@ $interpFor = static function ($body) use ($interpretations): string {
     </div>
     <div class="home-season-copy">
       <p class="eyebrow">Temporada zodiacal</p>
-      <h2 id="home-season-title">Temporada de <?= htmlspecialchars($season['name'], ENT_QUOTES, 'UTF-8') ?></h2>
+      <h2 id="home-season-title"><?= ($season['slug'] ?? '') === ''
+          ? 'Temporada solar'
+          : 'Temporada de ' . htmlspecialchars($season['name'], ENT_QUOTES, 'UTF-8') ?></h2>
       <p class="home-season-range"><?= htmlspecialchars($season['range'], ENT_QUOTES, 'UTF-8') ?></p>
       <p class="home-season-blurb"><?= htmlspecialchars($season['blurb'], ENT_QUOTES, 'UTF-8') ?></p>
     </div>

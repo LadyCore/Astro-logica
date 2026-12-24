@@ -102,7 +102,7 @@ final class SolarSeason
         $local = $moment->setTimezone($tz);
         $parsed = self::parseIngresses($ingresses, $tz);
         if ($parsed === []) {
-            return self::fallbackSeason();
+            return self::unverifiedSeason();
         }
 
         $currentIndex = null;
@@ -114,12 +114,14 @@ final class SolarSeason
             break;
         }
 
-        if ($currentIndex === null) {
-            return self::fallbackSeason();
+        $next = $currentIndex !== null ? ($parsed[$currentIndex + 1] ?? null) : null;
+        if ($currentIndex === null || $next === null) {
+            // Without a verified start and a verified next ingress, do not
+            // invent a sign or keep showing the last known season.
+            return self::unverifiedSeason();
         }
 
         $current = $parsed[$currentIndex];
-        $next = $parsed[$currentIndex + 1] ?? null;
         $meta = self::SIGNS[$current['sign']] ?? self::SIGNS['capricorn'];
 
         return [
@@ -129,7 +131,7 @@ final class SolarSeason
             'blurb' => $meta['blurb'],
             'glyph' => $meta['glyph'],
             'starts_at' => $current['at']->format(\DateTimeInterface::ATOM),
-            'ends_at' => $next !== null ? $next['at']->format(\DateTimeInterface::ATOM) : null,
+            'ends_at' => $next['at']->format(\DateTimeInterface::ATOM),
         ];
     }
 
@@ -183,18 +185,39 @@ final class SolarSeason
     }
 
     /**
+     * @param list<array{sign:string,at:string}> $ingresses
+     */
+    public static function covers(\DateTimeImmutable $moment, array $ingresses, string $timezone): bool
+    {
+        $tz = new \DateTimeZone($timezone);
+        $local = $moment->setTimezone($tz);
+        $parsed = self::parseIngresses($ingresses, $tz);
+        $hasStart = false;
+        $hasEnd = false;
+        foreach ($parsed as $row) {
+            if ($row['at'] <= $local) {
+                $hasStart = true;
+            }
+            if ($row['at'] > $local) {
+                $hasEnd = true;
+                break;
+            }
+        }
+
+        return $hasStart && $hasEnd;
+    }
+
+    /**
      * @return array{slug:string,name:string,range:string,blurb:string,glyph:string,starts_at:string,ends_at:?string}
      */
-    private static function fallbackSeason(): array
+    private static function unverifiedSeason(): array
     {
-        $meta = self::SIGNS['capricorn'];
-
         return [
-            'slug' => 'capricorn',
-            'name' => $meta['name'],
-            'range' => 'TEMPORADA DE CAPRICORNIO',
-            'blurb' => $meta['blurb'],
-            'glyph' => $meta['glyph'],
+            'slug' => '',
+            'name' => 'solar',
+            'range' => 'INGRESO NO CONFIRMADO',
+            'blurb' => 'Todavía no hay un ingreso solar verificado para este momento.',
+            'glyph' => '☉',
             'starts_at' => '',
             'ends_at' => null,
         ];
