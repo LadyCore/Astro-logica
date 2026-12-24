@@ -99,16 +99,17 @@ return [
     ],
 
     // Productos y servicios (later nav button). Keep PRODUCTOS_SERVICIOS_ENABLED off
-    // until Euge enables it. Empty URL keys stay empty: do not invent Pinterest,
-    // Mercado Libre, or Linktree URLs. Pack checkout remains on /productos.
+    // until Euge enables it. Pinterest URL stays empty until she sends it.
+    // Tarot outbound is Linktree only: https://linktr.ee/astrologica.witch
+    // (no share-tracking query). Do not point this slot at Mercado Libre.
+    // Pack checkout remains on /productos.
     // Fill later:
     //   PRODUCTOS_SERVICIOS_ENABLED=1
     //   PINTEREST_URL=
-    //   TAROT_OUTBOUND_URL=   (Mercado Libre or Linktree; not Mercado Pago)
     'productos_servicios' => [
         'enabled' => filter_var($env('PRODUCTOS_SERVICIOS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
         'pinterest_url' => (string) $env('PINTEREST_URL', ''),
-        'tarot_outbound_url' => (string) $env('TAROT_OUTBOUND_URL', ''),
+        'tarot_outbound_url' => (string) $env('TAROT_OUTBOUND_URL', 'https://linktr.ee/astrologica.witch'),
         // Combos de lecturas: leave empty until Euge defines them. No placeholder products.
         'reading_combos' => [],
     ],

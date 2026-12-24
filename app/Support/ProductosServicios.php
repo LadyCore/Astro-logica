@@ -24,12 +24,16 @@ final class ProductosServicios
             return null;
         }
 
-        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
-        if ($scheme !== 'http' && $scheme !== 'https') {
+        $parts = parse_url($url);
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = (string) ($parts['host'] ?? '');
+        if (($scheme !== 'http' && $scheme !== 'https') || $host === '') {
             return null;
         }
 
-        return $url;
+        $path = (string) ($parts['path'] ?? '');
+        // Drop share-tracking query strings and fragments from outbound links.
+        return $scheme . '://' . $host . $path;
     }
 
     /**
