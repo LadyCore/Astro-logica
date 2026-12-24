@@ -234,7 +234,8 @@ $popupView = (string) file_get_contents($root . '/app/Views/partials/natal-gift-
 $assert(!str_contains($popupJs, 'window.confirm') && !str_contains($popupJs, 'confirm('), 'decline uses a page popup, not a browser confirm');
 $assert(str_contains($popupView, 'natal-gift-confirm-root'), 'second confirmation popup is on the page');
 $es = (string) file_get_contents($root . '/config/lang/es.php');
-$assert(str_contains($es, '¿Estás segura de que querés perder tu premio?'), 'Spanish confirm copy uses voseo');
+$assert(str_contains($es, '¿Estás seguro de que querés perder tu premio?'), 'Spanish confirm copy uses seguro and voseo');
+$assert(!str_contains($es, 'Estás segura'), 'Spanish confirm copy is not gendered as segura');
 
 NatalGiftStore::resetForTests();
 NatalGiftStore::setDirectory(null);

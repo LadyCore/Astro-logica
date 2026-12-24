@@ -154,7 +154,7 @@ Winner rules (calendar month in `America/Argentina/Buenos_Aires`):
 2. After that, the first natal calculation of each month wins.
 3. One later natal calculation that month wins at random. After the monthly first win, each later calculation has an even chance to take the gift while it is still open. The first later calculation does not win automatically, and any later calculation can still win. The first later calculation that wins keeps the gift; nobody replaces that winner, so only one later visitor sees the popup.
 
-If a winner closes the popup without leaving an email, a second page popup asks **¿Estás segura de que querés perder tu premio?** **Sí** returns to the email form. **No** declines: if no email was saved, that win is released so the next eligible natal calculation can win it. A saved email keeps the prize.
+If a winner closes the popup without leaving an email, a second page popup asks **¿Estás seguro de que querés perder tu premio?** **Sí** returns to the email form. **No** declines: if no email was saved, that win is released so the next eligible natal calculation can win it. A saved email keeps the prize.
 
 Ledger: JSON under `storage/cache/natal-gift/` (Hostinger-friendly; keep the directory writable). Smoke: `php scripts/smoke-natal-gift.php`.
 

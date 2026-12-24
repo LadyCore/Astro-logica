@@ -59,7 +59,7 @@ return [
     'gift.error' => 'No pudimos guardar el correo. Probá de nuevo.',
     'gift.error_email' => 'Revisá el correo e intentá de nuevo.',
     'gift.error_method' => 'Método no permitido.',
-    'gift.confirm' => '¿Estás segura de que querés perder tu premio?',
+    'gift.confirm' => '¿Estás seguro de que querés perder tu premio?',
     'gift.confirm_yes' => 'Sí',
     'gift.confirm_no' => 'No',
 
