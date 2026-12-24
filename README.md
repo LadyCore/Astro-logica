@@ -143,3 +143,21 @@ $chart = $astro->getNatalChart([...]);  // NatalChart (requires API key)
 ```
 
 Natal psychological reports from FreeAstroAPI (when wired) must use `App\Support\PsychologicalReportPdfBranding` / `config/psychological_report.php`: PDF footer **Astro-lógica**, `include_profile_branding_logo=false`. Local Canva PDFs (`NatalReportPdfService`) are separate. Smoke: `php scripts/smoke-psychological-report-branding.php`.
+
+## Natal gift popup
+
+After a successful **Carta Astral** calculation, a winner sees a page popup (not inside the chat panel) asking for an email so the full natal reading PDF can be sent later. This step only selects the winner and stores the email. It does **not** call FreeAstroAPI `/natal/report` and does **not** send the PDF.
+
+Winner rules (calendar month in `America/Argentina/Buenos_Aires`):
+
+1. The very first natal calculation on the site wins.
+2. After that, the first natal calculation of each month wins.
+3. One later natal calculation that month wins at random. When the month opens, the site draws an index from 2 through `NATAL_GIFT_RANDOM_MAX` (default 12). That calculation number wins. If the month never reaches that index, the random gift stays unused.
+
+Ledger: JSON under `storage/cache/natal-gift/` (Hostinger-friendly; keep the directory writable). Smoke: `php scripts/smoke-natal-gift.php`.
+
+### Preview without spending the credit
+
+Set `NATAL_GIFT_PREVIEW=1` in `.env` and restart PHP. Every successful natal calculation then shows the popup, with a preview note. Preview claims go to `storage/cache/natal-gift/preview.json` and do **not** mark the real first winner.
+
+Turn preview off: set `NATAL_GIFT_PREVIEW=0` (or remove the variable) and restart PHP. Production should keep preview off.

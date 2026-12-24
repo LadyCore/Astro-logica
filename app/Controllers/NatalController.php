@@ -8,6 +8,7 @@ use App\Services\AstroService;
 use App\Services\NatalReportPdfService;
 use App\Support\BirthForm;
 use App\Support\ChartSvgEmbedder;
+use App\Support\NatalGiftStore;
 use App\Support\PlanetMeanings;
 
 final class NatalController extends Controller
@@ -28,6 +29,7 @@ final class NatalController extends Controller
         $secondaryBodies = [];
         $ascendant = null;
         $error = null;
+        $gift = null;
         $astro = new AstroService($this->config);
 
         $locale = $this->lang();
@@ -50,6 +52,9 @@ final class NatalController extends Controller
                     $chartSvg = $astro->getBirthChartSvg($payload, 'ivory-ink');
                     if ($chartSvg === null) {
                         $error = $this->t('api.chart_missing');
+                    } else {
+                        // Winner popup only after a successful natal wheel. Never calls natal/report.
+                        $gift = NatalGiftStore::considerSuccessfulNatal($this->config, $form);
                     }
                 } catch (\Throwable $e) {
                     $error = $e->getMessage();
@@ -77,6 +82,7 @@ final class NatalController extends Controller
             'pdfReady' => $pdfReady,
             // Download recalculates natal data; needs API + template + embed backends.
             'canDownloadPdf' => $astro->hasApiKey() && $pdfReady,
+            'gift' => $gift,
         ]);
     }
 
@@ -155,6 +161,7 @@ final class NatalController extends Controller
             'pdfReady' => (new NatalReportPdfService($this->config))->templateExists()
                 && ChartSvgEmbedder::environmentReady(),
             'canDownloadPdf' => false,
+            'gift' => null,
         ], 422);
     }
 }

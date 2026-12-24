@@ -9,6 +9,7 @@
 /** @var bool $pdfReady */
 /** @var bool $pdfTemplateReady */
 /** @var bool $canDownloadPdf */
+/** @var array{win_id?:string, claim_token?:string, kinds?:list<string>, preview?:bool, month?:string}|null $gift */
 /** @var callable(string, array=): string $t */
 /** @var string $lang */
 $mode = 'carta-astral';
@@ -17,6 +18,7 @@ $secondaryBodies = $secondaryBodies ?? [];
 $pdfReady = $pdfReady ?? false;
 $pdfTemplateReady = $pdfTemplateReady ?? $pdfReady;
 $canDownloadPdf = $canDownloadPdf ?? false;
+$gift = is_array($gift ?? null) ? $gift : null;
 ?>
 <section class="feature-page">
   <header class="feature-hero">
@@ -69,5 +71,6 @@ $canDownloadPdf = $canDownloadPdf ?? false;
   $sectionTitle = $t('carta.interp_title');
   require dirname(__DIR__) . '/partials/planet-interpretations.php';
   require dirname(__DIR__) . '/partials/chat-widget.php';
+  require dirname(__DIR__) . '/partials/natal-gift-popup.php';
   ?>
 </section>

@@ -95,6 +95,15 @@ return [
         'timeout' => (int) $env('MAIL_TIMEOUT', 20),
     ],
 
+    // Natal gift popup. Preview forces the winner modal without touching the real ledger
+    // or spending a FreeAstroAPI natal-report credit. Turn off with NATAL_GIFT_PREVIEW=0.
+    'natal_gift' => [
+        'preview' => filter_var($env('NATAL_GIFT_PREVIEW', false), FILTER_VALIDATE_BOOLEAN),
+        'random_max' => (int) $env('NATAL_GIFT_RANDOM_MAX', 12),
+        // Optional fixed later-winner index (tests). 0 = draw at random in 2..random_max.
+        'random_target' => (int) $env('NATAL_GIFT_RANDOM_TARGET', 0),
+    ],
+
     // FreeAstroAPI natal psychological_report PDF footer + branding logo.
     'psychological_report' => require __DIR__ . '/psychological_report.php',
 
