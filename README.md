@@ -63,7 +63,7 @@ A later nav button **Productos y servicios** is prepared at `/productos-y-servic
 
 Pinterest is stored as the clean profile URL `PINTEREST_URL=https://www.pinterest.com/astrologicauge/` (no `invite_code` or `sender` query) and stays hidden while the flag is off.
 
-Tarot outbound is Linktree only: `TAROT_OUTBOUND_URL=https://linktr.ee/astrologica.witch` (no share-tracking query). Do not point this slot at Mercado Libre. While the flag is off, that Linktree URL is public in the site footer and on `/productos`.
+The public Linktree URL is `TAROT_OUTBOUND_URL=https://linktr.ee/astrologica.witch` (no share-tracking query). Do not point this slot at Mercado Libre. While the flag is off, Productos is a dropdown with **Productos** (`/productos`) and **Linktree**. The dropdown is only that access point; it does not list Linktree contents. Do not present the link as tarot-only. Pinterest stays hidden.
 
 To enable later:
 

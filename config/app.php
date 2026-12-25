@@ -102,9 +102,10 @@ return [
     // until Euge enables it.
     // Pinterest profile: https://www.pinterest.com/astrologicauge/
     // (no invite_code or sender query).
-    // Tarot outbound is Linktree only: https://linktr.ee/astrologica.witch
+    // Linktree is https://linktr.ee/astrologica.witch
     // (no share-tracking query). Do not point this slot at Mercado Libre.
-    // While the flag is off, Linktree is public in the footer and on /productos.
+    // While the flag is off, Linktree is public only as the Productos dropdown item.
+    // Do not describe that link as tarot-only; Euge maintains Linktree contents herself.
     // Pinterest stays hidden until the flag is on.
     // Pack checkout remains on /productos.
     // Fill later:
