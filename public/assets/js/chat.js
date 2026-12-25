@@ -491,7 +491,9 @@
         .join(" ");
     }
     if (packPanelPrice) {
-      packPanelPrice.textContent = enabled ? packPriceLine(cfg) : "";
+      // Keep the panel prompt short so the free answer stays readable.
+      packPanelPrice.textContent = "";
+      packPanelPrice.hidden = true;
     }
     if (packPanelCta) {
       packPanelCta.hidden = false;
@@ -517,14 +519,14 @@
     deferBuyPrompt = true;
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        if (messages) messages.scrollTop = messages.scrollHeight;
+        scrollLatestAnswerIntoView();
         if (buyPanelTimer) clearTimeout(buyPanelTimer);
         buyPanelTimer = setTimeout(() => {
           buyPanelTimer = null;
           deferBuyPrompt = false;
           if (remaining() <= 0 && !hadPaidCredits()) {
             renderBuyPrompt(boot.pack || packCfg);
-            if (messages) messages.scrollTop = 0;
+            scrollLatestAnswerIntoView();
           }
         }, BUY_PANEL_DELAY_MS);
         if (buyPromptTimer) clearTimeout(buyPromptTimer);
@@ -596,13 +598,23 @@
     statusEl.className = "astro-chat-status is-" + (kind || "info");
   }
 
+  function scrollLatestAnswerIntoView() {
+    if (!messages) return;
+    const bubbles = messages.querySelectorAll(".astro-chat-bubble.is-assistant");
+    const last = bubbles.length ? bubbles[bubbles.length - 1] : null;
+    if (last && typeof last.scrollIntoView === "function") {
+      last.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    messages.scrollTop = messages.scrollHeight;
+  }
+
   function appendMessage(role, text) {
     if (!messages || !text) return;
     const row = document.createElement("div");
     row.className = "astro-chat-bubble is-" + role;
     row.textContent = text;
     messages.appendChild(row);
-    messages.scrollTop = messages.scrollHeight;
+    scrollLatestAnswerIntoView();
   }
 
   function setOpen(open) {
