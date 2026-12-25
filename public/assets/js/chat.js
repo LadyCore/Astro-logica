@@ -454,14 +454,14 @@
       quotaEl.classList.toggle("is-limited", left <= 0);
     }
     const blocked = left <= 0;
-    if (input) input.disabled = blocked || busy;
-    if (sendBtn) sendBtn.disabled = blocked || busy;
+    // Keep the composer usable after the free answer so a later question can
+    // open the pay popup. Only lock it while a request is in flight.
+    if (input) input.disabled = busy;
+    if (sendBtn) sendBtn.disabled = busy;
     if (!blocked) {
       checkoutUrl = null;
       packRequested = false;
       if (noticeMode === "pay") closeNotice();
-    } else if (!fromPackFetch && !busy && noticeMode === null) {
-      // Do not auto-spam the modal on every sync; open when user hits limit mid-flow.
     }
   }
 
@@ -485,13 +485,23 @@
     statusEl.className = "astro-chat-status is-" + (kind || "info");
   }
 
+  function scrollLatestAnswerIntoView() {
+    if (!messages) return;
+    const bubbles = messages.querySelectorAll(".astro-chat-bubble.is-assistant");
+    const last = bubbles.length ? bubbles[bubbles.length - 1] : null;
+    if (last && typeof last.scrollIntoView === "function") {
+      last.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    messages.scrollTop = messages.scrollHeight;
+  }
+
   function appendMessage(role, text) {
     if (!messages || !text) return;
     const row = document.createElement("div");
     row.className = "astro-chat-bubble is-" + role;
     row.textContent = text;
     messages.appendChild(row);
-    messages.scrollTop = messages.scrollHeight;
+    scrollLatestAnswerIntoView();
   }
 
   function setOpen(open) {
@@ -559,18 +569,21 @@
   noticeClose && noticeClose.addEventListener("click", () => closeNotice());
   noticeBackdrop && noticeBackdrop.addEventListener("click", () => closeNotice());
 
-  packCtaBtn &&
-    packCtaBtn.addEventListener("click", async () => {
-      if (packLoading) return;
-      if (!checkoutUrl) {
-        const url = await ensurePackCheckout();
-        if (!url) return;
-      }
-      if (checkoutUrl) {
-        window.location.href = checkoutUrl;
-      }
-    });
+  async function startPackCheckout() {
+    if (packLoading) return;
+    if (!checkoutUrl) {
+      const url = await ensurePackCheckout();
+      if (!url) return;
+    }
+    if (checkoutUrl) {
+      window.location.href = checkoutUrl;
+    }
+  }
 
+  packCtaBtn &&
+    packCtaBtn.addEventListener("click", () => {
+      startPackCheckout();
+    });
   form &&
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -646,13 +659,8 @@
         }
         appendMessage("assistant", data.reply || "");
         showStatus("", "");
-
-        if (remaining() <= 0) {
-          // Free exhausted → pay popup. Paid pack exhausted → rating invite.
-          const finishedPaid =
-            bonusBefore > 0 || usedBefore >= freeCap || hadPaidCredits();
-          showLimitNotice({ afterPaid: finishedPaid, forceRate: finishedPaid && bonusBefore > 0 });
-        }
+        // Leave the free answer readable. The pay popup opens only if they
+        // try to send another question.
       } catch (_) {
         showStatus(i18n.error || "", "error");
       } finally {

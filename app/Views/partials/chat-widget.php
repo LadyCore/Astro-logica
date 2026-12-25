@@ -3,6 +3,7 @@
  * Floating Hosted AI Chat — only after a chart result is visible.
  * Starts closed: astral FAB only; panel opens solely on FAB tap (never auto-open).
  * Limit / pay / rate prompts use a dismissible page modal (not inside the transcript).
+ * The pay popup opens only when the person tries to send another question after the free query.
  *
  * @var array<string, mixed>|null $form
  * @var array{a: array<string, mixed>, b: array<string, mixed>}|null $couple
