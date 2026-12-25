@@ -2002,6 +2002,35 @@ body.page-home #main {
   font-size: 0.95rem;
 }
 
+.home-season-podcast {
+  grid-column: 1 / -1;
+  width: 100%;
+  text-align: left;
+}
+
+.home-season-podcast .eyebrow {
+  margin: 0 0 0.2rem;
+}
+
+.home-season-podcast-invite {
+  margin: 0 0 0.75rem;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+}
+
+.home-season-spotify {
+  display: block;
+  width: 100%;
+  min-width: 280px;
+  height: 352px;
+  border: 0;
+  border-radius: 12px;
+  background: #121212;
+  box-shadow: 0 0 0 1px var(--gold-line);
+}
+
+
 @media (max-width: 980px) {
   .home-hero {
     grid-template-columns: 1fr;
@@ -2038,6 +2067,11 @@ body.page-home #main {
     justify-items: center;
   }
 
+  .home-season-podcast {
+    text-align: left;
+    justify-self: stretch;
+  }
+
   .home-chinese {
     grid-template-columns: 1fr;
     text-align: center;
@@ -2049,6 +2083,10 @@ body.page-home #main {
   .home-landing {
     width: calc(100% - 1.25rem);
     padding-top: 0.75rem;
+  }
+
+  .home-season {
+    padding: 1.15rem 0.75rem;
   }
 
   .home-planet-grid {

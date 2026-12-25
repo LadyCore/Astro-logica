@@ -5,6 +5,7 @@
 /** @var bool $showDemoNoKeyBadge */
 /** @var string $skySourceLabel */
 /** @var array{slug:string,name:string,range:string,blurb:string,glyph:string,starts_at?:string,ends_at?:?string} $season */
+/** @var array{show_url:string,embed_url:string,show_id:string}|null $seasonPodcast */
 /** @var array{animal_slug:string,animal:string,element:string,blurb:string,hook:string}|null $chineseYear */
 
 $showDemoNoKeyBadge = $showDemoNoKeyBadge ?? ($sky->source === 'mock');
@@ -243,8 +244,24 @@ $interpFor = static function ($body) use ($interpretations): string {
       <p class="home-season-blurb"><?= htmlspecialchars($season['blurb'], ENT_QUOTES, 'UTF-8') ?></p>
     </div>
     <div class="home-season-cta">
-      <a class="btn btn-outline" href="/hoy">Leer la guía del ciclo <span aria-hidden="true">→</span></a>
+      <a class="btn btn-outline" href="/hoy">Escuchá la guía del ciclo <span aria-hidden="true">→</span></a>
     </div>
+    <?php if (is_array($seasonPodcast ?? null)): ?>
+      <div class="home-season-podcast">
+        <p class="eyebrow">Podcast</p>
+        <p class="home-season-podcast-invite">Escuchá el podcast</p>
+        <iframe
+          class="home-season-spotify"
+          src="<?= htmlspecialchars($seasonPodcast['embed_url'], ENT_QUOTES, 'UTF-8') ?>"
+          width="100%"
+          height="352"
+          title="Charlas Astro-lógicas en Spotify"
+          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+          loading="lazy"
+          referrerpolicy="strict-origin-when-cross-origin"
+        ></iframe>
+      </div>
+    <?php endif; ?>
   </section>
 
   <?php if (is_array($chineseYear ?? null)): ?>
