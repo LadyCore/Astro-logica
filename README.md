@@ -100,14 +100,16 @@ Carta Astral, Revolución Solar, Tránsitos, Sinastría, and Carta compuesta dow
 
 ### Runtime deps (required on every VM / tunnel)
 
-At least **one** embed backend must be present or PDF download fails loudly (no blank-chart placeholder):
+At least **one** embed backend must be present or PDF download fails loudly (no blank-chart placeholder). Chart pages themselves must still render.
+
+Shared hosts such as Hostinger often disable `exec`, `shell_exec`, `passthru`, `proc_open`, and `system`. Rasterizers that spawn `python3` or `rsvg-convert` are skipped there. php-xml (`ImageSVG`) and Imagick do not need a shell.
 
 | Backend | Package | Role |
 | --- | --- | --- |
 | **php-xml** (`xml_parser_create`) | `php-xml` / `php8.x-xml` | TCPDF `ImageSVG` fallback — **install this on every host** |
-| `rsvg-convert` | `librsvg2-bin` | Preferred SVG→PNG rasterizer |
-| `pymupdf` | `pip install pymupdf` | Optional sharper rasterizer |
-| Imagick | `php-imagick` | Optional rasterizer |
+| `rsvg-convert` | `librsvg2-bin` | Preferred SVG→PNG rasterizer (needs `exec`) |
+| `pymupdf` | `pip install pymupdf` | Optional sharper rasterizer (needs `exec`) |
+| Imagick | `php-imagick` | Optional rasterizer (no shell) |
 
 Also: writable `storage/cache`, Composer deps (`composer install`), and Canva templates under `storage/templates/`.
 
@@ -119,6 +121,7 @@ pip install pymupdf   # optional
 
 # Verify before serving
 php scripts/doctor-pdf.php
+php scripts/smoke-chart-exec-disabled.php
 ```
 
 `composer.json` requires `ext-xml`. If `doctor-pdf.php` exits 1, fix packages and restart PHP / the tunnel process.
