@@ -80,7 +80,7 @@ Legacy `/desbloquear` redirects here. Payments/quotas live as JSON under `storag
 ### Sandbox test (Mercado Pago)
 
 1. Create a [Mercado Pago test application](https://www.mercadopago.com.ar/developers/panel/app) and copy the **test** Access Token into `MP_ACCESS_TOKEN`.
-2. Set `APP_ENV=local` (uses `sandbox_init_point` when present) and `APP_URL` to a public HTTPS URL (tunnel) so webhooks can reach you.
+2. Set `APP_ENV=local` and `APP_URL` to a public HTTPS URL (tunnel) so webhooks can reach you. Checkout Pro always opens `init_point` (Mercado Pago docs: do not use `sandbox_init_point`).
 3. In the MP panel, point the webhook to `https://TU-TUNEL/api/mercadopago/webhook` (topic Payments).
 4. Exhaust the 1 free chat query → pay with a [test card](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro/additional-info/test-cards) → confirm `/pago/resultado` and that chat remaining increases after refresh.
 

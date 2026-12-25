@@ -198,16 +198,8 @@ final class PersonalizedHoroscopeController extends Controller
             return;
         }
 
-        $env = strtolower((string) ($this->config['env'] ?? 'local'));
+        // Mercado Pago Checkout Pro: always open init_point. sandbox_init_point is deprecated.
         $checkoutUrl = $preference['init_point'];
-        if (in_array($env, ['local', 'testing', 'test', 'sandbox'], true)
-            && !empty($preference['sandbox_init_point'])
-        ) {
-            $checkoutUrl = $preference['sandbox_init_point'];
-        }
-        if ($checkoutUrl === null || $checkoutUrl === '') {
-            $checkoutUrl = $preference['sandbox_init_point'] ?: $preference['init_point'];
-        }
 
         $this->json(200, [
             'checkout_url' => $checkoutUrl,
