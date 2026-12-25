@@ -31,11 +31,6 @@
   const messages = document.getElementById("astro-chat-messages");
   const statusEl = document.getElementById("astro-chat-status");
   const quotaEl = document.getElementById("astro-chat-quota");
-  const packPanel = document.getElementById("astro-chat-pack");
-  const packPanelTitle = document.getElementById("astro-chat-pack-title");
-  const packPanelLead = document.getElementById("astro-chat-pack-lead");
-  const packPanelPrice = document.getElementById("astro-chat-pack-price");
-  const packPanelCta = document.getElementById("astro-chat-pack-cta");
 
   const noticeRoot = document.getElementById("astro-notice-root");
   const noticeBackdrop = document.getElementById("astro-notice-backdrop");
@@ -57,11 +52,6 @@
   let packRequested = false;
   let checkoutUrl = null;
   let noticeMode = null; // "pay" | "rate" | null
-  let buyPromptTimer = null;
-  let buyPanelTimer = null;
-  let deferBuyPrompt = false;
-  const BUY_PANEL_DELAY_MS = 700;
-  const BUY_PROMPT_DELAY_MS = 6500;
   let freeCap = Math.max(1, Number(boot.free) || 1);
   let bonus = Math.max(0, Number(boot.bonus) || 0);
   // Server boot is authoritative for paid credits; localStorage may only raise used.
@@ -337,7 +327,6 @@
       });
     }
     checkoutUrl = url || checkoutUrl || null;
-    renderBuyPrompt(pack);
     openNotice("pay");
   }
 
@@ -443,103 +432,6 @@
     }
   }
 
-  function packPriceLine(pack) {
-    const arsRaw = (pack && pack.price_ars) || "";
-    const ars = formatArsAmount(arsRaw);
-    const currency = (pack && pack.currency) || "ARS";
-    const usd = (pack && pack.price_usd) || "1.25";
-    const amountLine = fillTemplate(i18n.pack_amount || "", {
-      ars: ars,
-      currency: currency,
-    });
-    const usdLine = fillTemplate(i18n.pack_amount_usd || "", { usd: usd });
-    const fxNote =
-      pack && pack.fx_tracks_oficial ? i18n.pack_fx_note || "" : "";
-    return [amountLine, usdLine, fxNote].filter(Boolean).join(" · ");
-  }
-
-  function hideBuyPrompt() {
-    if (buyPromptTimer) {
-      clearTimeout(buyPromptTimer);
-      buyPromptTimer = null;
-    }
-    if (buyPanelTimer) {
-      clearTimeout(buyPanelTimer);
-      buyPanelTimer = null;
-    }
-    deferBuyPrompt = false;
-    if (packPanel) packPanel.hidden = true;
-    root.classList.remove("has-pack");
-  }
-
-  function renderBuyPrompt(pack) {
-    if (!packPanel || remaining() > 0 || hadPaidCredits()) {
-      hideBuyPrompt();
-      return;
-    }
-    const cfg = pack || boot.pack || packCfg || {};
-    const queries = cfg.queries || 3;
-    const enabled = !!cfg.enabled;
-    if (packPanelTitle) {
-      packPanelTitle.textContent = fillTemplate(i18n.pack_title || "", {
-        count: queries,
-      });
-    }
-    if (packPanelLead) {
-      packPanelLead.textContent = [i18n.limit || "", enabled ? "" : i18n.pack_unavailable || ""]
-        .filter(Boolean)
-        .join(" ");
-    }
-    if (packPanelPrice) {
-      // Keep the panel prompt short so the free answer stays readable.
-      packPanelPrice.textContent = "";
-      packPanelPrice.hidden = true;
-    }
-    if (packPanelCta) {
-      packPanelCta.hidden = false;
-      packPanelCta.disabled = packLoading;
-      packPanelCta.textContent = enabled
-        ? i18n.pack_cta || "Pagar con Mercado Pago"
-        : i18n.pack_unavailable || "";
-    }
-    packPanel.hidden = false;
-    root.classList.add("has-pack");
-  }
-
-  function scheduleBuyPromptAfterAnswer() {
-    if (remaining() > 0) {
-      hideBuyPrompt();
-      return;
-    }
-    if (hadPaidCredits()) {
-      hideBuyPrompt();
-      return;
-    }
-    // Paint the free answer first, then show how to buy more questions.
-    deferBuyPrompt = true;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        scrollLatestAnswerIntoView();
-        if (buyPanelTimer) clearTimeout(buyPanelTimer);
-        buyPanelTimer = setTimeout(() => {
-          buyPanelTimer = null;
-          deferBuyPrompt = false;
-          if (remaining() <= 0 && !hadPaidCredits()) {
-            renderBuyPrompt(boot.pack || packCfg);
-            scrollLatestAnswerIntoView();
-          }
-        }, BUY_PANEL_DELAY_MS);
-        if (buyPromptTimer) clearTimeout(buyPromptTimer);
-        buyPromptTimer = setTimeout(() => {
-          buyPromptTimer = null;
-          if (remaining() <= 0 && !hadPaidCredits() && noticeMode === null) {
-            showLimitNotice({ afterPaid: false });
-          }
-        }, BUY_PROMPT_DELAY_MS);
-      });
-    });
-  }
-
   function showLimitNotice(opts) {
     const options = opts || {};
     const afterPaid = !!options.afterPaid || (hadPaidCredits() && remaining() <= 0);
@@ -569,12 +461,7 @@
     if (!blocked) {
       checkoutUrl = null;
       packRequested = false;
-      hideBuyPrompt();
       if (noticeMode === "pay") closeNotice();
-    } else if (!hadPaidCredits() && !deferBuyPrompt) {
-      renderBuyPrompt(boot.pack || packCfg);
-    } else if (hadPaidCredits()) {
-      hideBuyPrompt();
     }
   }
 
@@ -697,11 +584,6 @@
     packCtaBtn.addEventListener("click", () => {
       startPackCheckout();
     });
-  packPanelCta &&
-    packPanelCta.addEventListener("click", () => {
-      showLimitNotice({ afterPaid: hadPaidCredits() });
-    });
-
   form &&
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -777,10 +659,8 @@
         }
         appendMessage("assistant", data.reply || "");
         showStatus("", "");
-        if (remaining() <= 0 && !hadPaidCredits()) {
-          // Answer first; buy prompt after it is on screen. Do not cover it yet.
-          scheduleBuyPromptAfterAnswer();
-        }
+        // Leave the free answer readable. The pay popup opens only if they
+        // try to send another question.
       } catch (_) {
         showStatus(i18n.error || "", "error");
       } finally {
