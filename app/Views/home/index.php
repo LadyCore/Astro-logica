@@ -244,7 +244,7 @@ $interpFor = static function ($body) use ($interpretations): string {
       <p class="home-season-blurb"><?= htmlspecialchars($season['blurb'], ENT_QUOTES, 'UTF-8') ?></p>
     </div>
     <div class="home-season-cta">
-      <a class="btn btn-outline" href="/hoy">Leer la guía del ciclo <span aria-hidden="true">→</span></a>
+      <a class="btn btn-outline" href="/hoy">Escuchá la guía del ciclo <span aria-hidden="true">→</span></a>
     </div>
     <?php if (is_array($seasonPodcast ?? null)): ?>
       <div class="home-season-podcast">
