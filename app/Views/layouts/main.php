@@ -19,6 +19,13 @@ $activeNav = $activeNav ?? '';
 $activeCard = $activeCard ?? '';
 $title = $title ?? $appName;
 $contentFile = $templateFile ?? null;
+$productosServiciosOn = !empty($config['productos_servicios']['enabled'] ?? false);
+if ($productosServiciosOn) {
+    $pageClass = trim($pageClass . ' has-productos-servicios');
+}
+$publicLinktreeUrl = \App\Support\ProductosServicios::publicUrl(
+    $config['productos_servicios']['tarot_outbound_url'] ?? ''
+);
 
 $langSwitchUrl = static function (string $code) use ($lang): string {
     $uri = $_SERVER['REQUEST_URI'] ?? '/';
@@ -121,7 +128,36 @@ $langSwitchUrl = static function (string $code) use ($lang): string {
           <a href="/horoscopo-personalizado" class="nav-dropdown-item<?= ($activeCard ?? '') === 'horoscope-personal' ? ' is-active' : '' ?>" role="menuitem"><?= htmlspecialchars($t('nav.horoscopo_personal'), ENT_QUOTES, 'UTF-8') ?></a>
         </div>
       </div>
+      <?php if ($publicLinktreeUrl !== null): ?>
+      <div class="nav-dropdown<?= $activeNav === 'productos' ? ' is-active' : '' ?>">
+        <button
+          type="button"
+          class="nav-link nav-dropdown-toggle<?= $activeNav === 'productos' ? ' is-active' : '' ?>"
+          aria-expanded="false"
+          aria-haspopup="true"
+          aria-controls="productos-menu"
+          id="productos-toggle"
+        >
+          <?= htmlspecialchars($t('nav.productos'), ENT_QUOTES, 'UTF-8') ?>
+          <span class="nav-caret" aria-hidden="true"></span>
+        </button>
+        <div class="nav-dropdown-menu" id="productos-menu" role="menu" hidden>
+          <a href="/productos" class="nav-dropdown-item<?= $activeNav === 'productos' ? ' is-active' : '' ?>" role="menuitem"><?= htmlspecialchars($t('nav.productos'), ENT_QUOTES, 'UTF-8') ?></a>
+          <a
+            href="<?= htmlspecialchars($publicLinktreeUrl, ENT_QUOTES, 'UTF-8') ?>"
+            class="nav-dropdown-item"
+            role="menuitem"
+            rel="noopener noreferrer"
+            target="_blank"
+          ><?= htmlspecialchars($t('nav.linktree'), ENT_QUOTES, 'UTF-8') ?></a>
+        </div>
+      </div>
+      <?php else: ?>
       <a href="/productos" class="nav-link<?= $activeNav === 'productos' ? ' is-active' : '' ?>"><?= htmlspecialchars($t('nav.productos'), ENT_QUOTES, 'UTF-8') ?></a>
+      <?php endif; ?>
+      <?php if ($productosServiciosOn): ?>
+      <a href="/productos-y-servicios" class="nav-link<?= $activeNav === 'productos_servicios' ? ' is-active' : '' ?>"><?= htmlspecialchars($t('nav.productos_servicios'), ENT_QUOTES, 'UTF-8') ?></a>
+      <?php endif; ?>
       <a href="/sobre" class="nav-link<?= $activeNav === 'sobre' ? ' is-active' : '' ?>"><?= htmlspecialchars($t('nav.sobre'), ENT_QUOTES, 'UTF-8') ?></a>
     </nav>
 

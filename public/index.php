@@ -56,6 +56,9 @@ $routes = [
     // Paid products catalog (chat pack + extra personalized horoscope)
     'GET /productos' => [\App\Controllers\ProductsController::class, 'index'],
 
+    // Later catalog: combos, Pinterest, tarot outbound. Hidden while the flag is off.
+    'GET /productos-y-servicios' => [\App\Controllers\ProductosServiciosController::class, 'index'],
+
     // Sobre Astro-lógica (about + public reviews)
     'GET /sobre' => [\App\Controllers\SobreController::class, 'index'],
     'POST /sobre' => [\App\Controllers\SobreController::class, 'index'],

@@ -34,7 +34,7 @@
     localStorage.setItem("astro-lang", serverLang);
   } catch (_) {}
 
-  // Nav dropdowns (Cartas, Tu Horóscopo, …)
+  // Nav dropdowns (Cartas, Tu Horóscopo, Productos, …)
   const dropdowns = Array.from(document.querySelectorAll(".nav-dropdown"));
   const closeAllDrops = (except) => {
     dropdowns.forEach((drop) => {

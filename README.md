@@ -57,6 +57,23 @@ If `MP_ACCESS_TOKEN` is missing, the chat and the **Productos** page show **pago
 
 Paid packs are listed at `/productos` (nav **Productos**): chat pack +3 and one extra personalized-horoscope calculation, both at the same USD 1.25 / live official ARS price. Checkout still goes through `/api/chat/pack` and `/api/horoscope/pack`.
 
+## Productos y servicios (hidden)
+
+A later nav button **Productos y servicios** is prepared at `/productos-y-servicios` with an empty slot for reading combos, plus Pinterest and tarot outbound links. It stays hidden while `PRODUCTOS_SERVICIOS_ENABLED` is off (default). Do not invent URLs.
+
+Pinterest is stored as the clean profile URL `PINTEREST_URL=https://www.pinterest.com/astrologicauge/` (no `invite_code` or `sender` query) and stays hidden while the flag is off.
+
+The public Linktree URL is `TAROT_OUTBOUND_URL=https://linktr.ee/astrologica.witch` (no share-tracking query). Do not point this slot at Mercado Libre. While the flag is off, Productos is a dropdown with **Productos** (`/productos`) and **Linktree**. The dropdown is only that access point; it does not list Linktree contents. Do not present the link as tarot-only. Pinterest stays hidden.
+
+To enable later:
+
+1. Set `PRODUCTOS_SERVICIOS_ENABLED=1`.
+2. Keep `PINTEREST_URL` on the clean profile URL above.
+3. Keep `TAROT_OUTBOUND_URL` on the Linktree URL above.
+4. Add reading combos in `config/app.php` → `productos_servicios.reading_combos` only when they exist. Leave the list empty until then.
+
+The current `/productos` pack purchase is independent of this flag.
+
 **Buyer flow:** free quota exhausted → **Pagar con Mercado Pago** → Checkout Pro → return to `/pago/resultado` → webhook / return credits `PACK_QUERIES` for that birth-form name.
 
 **Webhook URL (set in MP dashboard or via Preference `notification_url`):**
