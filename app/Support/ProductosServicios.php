@@ -5,18 +5,12 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * Later catalog for reading combos, Pinterest, and a tarot outbound link.
- * Hidden while the feature flag is off. Empty URLs are not invented.
+ * Public outbound URLs for the Productos dropdown.
+ * Linktree is visible. Pinterest stays prepared in config and hidden from the public site.
+ * Empty URLs are not invented.
  */
 final class ProductosServicios
 {
-    /** @param array<string, mixed> $config */
-    public static function enabled(array $config): bool
-    {
-        $block = $config['productos_servicios'] ?? [];
-        return is_array($block) && !empty($block['enabled']);
-    }
-
     public static function publicUrl(mixed $raw): ?string
     {
         $url = trim((string) $raw);
@@ -36,32 +30,20 @@ final class ProductosServicios
         return $scheme . '://' . $host . $path;
     }
 
-    /**
-     * @param array<string, mixed> $config
-     * @return list<array{title: string, lead: string}>
-     */
-    public static function readingCombos(array $config): array
+    /** @param array<string, mixed> $config */
+    public static function linktreeUrl(array $config): ?string
     {
-        $raw = $config['productos_servicios']['reading_combos'] ?? [];
-        if (!is_array($raw)) {
-            return [];
-        }
+        return self::publicUrl($config['productos_menu']['linktree_url'] ?? '');
+    }
 
-        $out = [];
-        foreach ($raw as $item) {
-            if (!is_array($item)) {
-                continue;
-            }
-            $title = trim((string) ($item['title'] ?? ''));
-            if ($title === '') {
-                continue;
-            }
-            $out[] = [
-                'title' => $title,
-                'lead' => trim((string) ($item['lead'] ?? '')),
-            ];
-        }
-
-        return $out;
+    /**
+     * Prepared Pinterest profile URL. Callers must not render it on the public site
+     * until Euge asks to show it in the Productos dropdown.
+     *
+     * @param array<string, mixed> $config
+     */
+    public static function hiddenPinterestUrl(array $config): ?string
+    {
+        return self::publicUrl($config['productos_menu']['pinterest_url'] ?? '');
     }
 }

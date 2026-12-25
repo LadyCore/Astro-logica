@@ -19,13 +19,10 @@ $activeNav = $activeNav ?? '';
 $activeCard = $activeCard ?? '';
 $title = $title ?? $appName;
 $contentFile = $templateFile ?? null;
-$productosServiciosOn = !empty($config['productos_servicios']['enabled'] ?? false);
-if ($productosServiciosOn) {
-    $pageClass = trim($pageClass . ' has-productos-servicios');
-}
-$publicLinktreeUrl = \App\Support\ProductosServicios::publicUrl(
-    $config['productos_servicios']['tarot_outbound_url'] ?? ''
-);
+$config = is_array($config ?? null) ? $config : [];
+$publicLinktreeUrl = \App\Support\ProductosServicios::linktreeUrl($config);
+// Pinterest stays prepared in config (productos_menu.pinterest_url) and hidden
+// in this Productos dropdown until Euge asks to show it. Do not render it here.
 
 $langSwitchUrl = static function (string $code) use ($lang): string {
     $uri = $_SERVER['REQUEST_URI'] ?? '/';
@@ -154,9 +151,6 @@ $langSwitchUrl = static function (string $code) use ($lang): string {
       </div>
       <?php else: ?>
       <a href="/productos" class="nav-link<?= $activeNav === 'productos' ? ' is-active' : '' ?>"><?= htmlspecialchars($t('nav.productos'), ENT_QUOTES, 'UTF-8') ?></a>
-      <?php endif; ?>
-      <?php if ($productosServiciosOn): ?>
-      <a href="/productos-y-servicios" class="nav-link<?= $activeNav === 'productos_servicios' ? ' is-active' : '' ?>"><?= htmlspecialchars($t('nav.productos_servicios'), ENT_QUOTES, 'UTF-8') ?></a>
       <?php endif; ?>
       <a href="/sobre" class="nav-link<?= $activeNav === 'sobre' ? ' is-active' : '' ?>"><?= htmlspecialchars($t('nav.sobre'), ENT_QUOTES, 'UTF-8') ?></a>
     </nav>
