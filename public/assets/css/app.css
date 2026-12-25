@@ -2358,12 +2358,24 @@ body.page-home #main {
   display: none !important;
 }
 
-/* After the free answer: keep the transcript readable and leave the composer
-   usable. The pack box sits under the messages, outside the transcript. */
+/* After the free answer: grow the panel so the transcript stays readable
+   beside the purchase prompt. Do not crush the answer to make room. */
+.astro-chat.has-pack .astro-chat-panel {
+  max-height: min(42rem, calc(100dvh - 6.5rem));
+}
+
 .astro-chat.has-pack .astro-chat-messages {
   flex: 1 1 auto;
-  min-height: 6.5rem;
-  max-height: 11rem;
+  min-height: 8.5rem;
+  max-height: 16rem;
+}
+
+.astro-chat.has-pack .astro-chat-pack {
+  padding: 0.55rem 0.65rem 0.65rem;
+}
+
+.astro-chat.has-pack .astro-chat-pack-cta {
+  margin-top: 0.5rem;
 }
 
 .astro-chat.has-pack .astro-chat-status {
@@ -2649,9 +2661,13 @@ body.page-home #main {
     bottom: calc(3.35rem + 0.95rem);
   }
 
+  .astro-chat.has-pack .astro-chat-panel {
+    max-height: min(78dvh, calc(100dvh - 5.75rem));
+  }
+
   .astro-chat.has-pack .astro-chat-messages {
-    min-height: 5.5rem;
-    max-height: 9rem;
+    min-height: 7.5rem;
+    max-height: 13rem;
   }
 }
 

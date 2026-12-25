@@ -61,7 +61,7 @@
   let buyPanelTimer = null;
   let deferBuyPrompt = false;
   const BUY_PANEL_DELAY_MS = 700;
-  const BUY_PROMPT_DELAY_MS = 4000;
+  const BUY_PROMPT_DELAY_MS = 6500;
   let freeCap = Math.max(1, Number(boot.free) || 1);
   let bonus = Math.max(0, Number(boot.bonus) || 0);
   // Server boot is authoritative for paid credits; localStorage may only raise used.
@@ -524,6 +524,7 @@
           deferBuyPrompt = false;
           if (remaining() <= 0 && !hadPaidCredits()) {
             renderBuyPrompt(boot.pack || packCfg);
+            if (messages) messages.scrollTop = 0;
           }
         }, BUY_PANEL_DELAY_MS);
         if (buyPromptTimer) clearTimeout(buyPromptTimer);
