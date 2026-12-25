@@ -61,9 +61,9 @@ Paid packs are listed at `/productos` (nav **Productos**): chat pack +3 and one 
 
 A later nav button **Productos y servicios** is prepared at `/productos-y-servicios` with an empty slot for reading combos, plus Pinterest and tarot outbound links. It stays hidden while `PRODUCTOS_SERVICIOS_ENABLED` is off (default). Do not invent URLs.
 
-Pinterest is the clean profile URL: `PINTEREST_URL=https://www.pinterest.com/astrologicauge/` (no `invite_code` or `sender` query).
+Pinterest is stored as the clean profile URL `PINTEREST_URL=https://www.pinterest.com/astrologicauge/` (no `invite_code` or `sender` query) and stays hidden while the flag is off.
 
-Tarot outbound is Linktree only: `TAROT_OUTBOUND_URL=https://linktr.ee/astrologica.witch` (no share-tracking query). Do not point this slot at Mercado Libre.
+Tarot outbound is Linktree only: `TAROT_OUTBOUND_URL=https://linktr.ee/astrologica.witch` (no share-tracking query). Do not point this slot at Mercado Libre. While the flag is off, that Linktree URL is public in the site footer and on `/productos`.
 
 To enable later:
 

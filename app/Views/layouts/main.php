@@ -23,6 +23,9 @@ $productosServiciosOn = !empty($config['productos_servicios']['enabled'] ?? fals
 if ($productosServiciosOn) {
     $pageClass = trim($pageClass . ' has-productos-servicios');
 }
+$publicLinktreeUrl = \App\Support\ProductosServicios::publicUrl(
+    $config['productos_servicios']['tarot_outbound_url'] ?? ''
+);
 
 $langSwitchUrl = static function (string $code) use ($lang): string {
     $uri = $_SERVER['REQUEST_URI'] ?? '/';
@@ -167,6 +170,16 @@ $langSwitchUrl = static function (string $code) use ($lang): string {
 
   <footer class="site-footer">
     <p><strong>Astro-lógica</strong> · <?= htmlspecialchars($tagline, ENT_QUOTES, 'UTF-8') ?></p>
+    <?php if ($publicLinktreeUrl !== null): ?>
+      <p class="site-footer-linktree">
+        <a
+          class="text-link"
+          href="<?= htmlspecialchars($publicLinktreeUrl, ENT_QUOTES, 'UTF-8') ?>"
+          rel="noopener noreferrer"
+          target="_blank"
+        ><?= htmlspecialchars($t('footer.linktree'), ENT_QUOTES, 'UTF-8') ?></a>
+      </p>
+    <?php endif; ?>
   </footer>
 
   <?php require dirname(__DIR__) . '/partials/feedback-widget.php'; ?>

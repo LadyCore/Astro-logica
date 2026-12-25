@@ -41,6 +41,7 @@ $boot = [
         'support' => $t('productos.support'),
     ],
 ];
+$linktreeUrl = is_string($linktreeUrl ?? null) && $linktreeUrl !== '' ? $linktreeUrl : null;
 $h = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 ?>
 <section class="productos-page" id="productos-root" data-boot="<?= $h(json_encode($boot, JSON_UNESCAPED_UNICODE)) ?>">
@@ -115,6 +116,18 @@ $h = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES, '
       <p class="productos-card-hint"><?= $h($t('productos.horoscope.hint')) ?></p>
     </article>
   </div>
+
+  <?php if (!empty($linktreeUrl)): ?>
+    <p class="productos-linktree">
+      <?= $h($t('productos.linktree.lead')) ?>
+      <a
+        class="text-link"
+        href="<?= $h($linktreeUrl) ?>"
+        rel="noopener noreferrer"
+        target="_blank"
+      ><?= $h($t('productos.linktree.cta')) ?></a>
+    </p>
+  <?php endif; ?>
 
   <p class="productos-support">
     <?= $h($t('productos.support', ['email' => $email])) ?>
