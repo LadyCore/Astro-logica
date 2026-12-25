@@ -98,24 +98,17 @@ return [
         'timeout' => (int) $env('MAIL_TIMEOUT', 20),
     ],
 
-    // Productos y servicios (later nav button). Keep PRODUCTOS_SERVICIOS_ENABLED off
-    // until Euge enables it.
+    // Productos dropdown.
+    // Visible items: /productos and Linktree https://linktr.ee/astrologica.witch
+    // (no share-tracking query). Do not point Linktree at Mercado Libre.
+    // Do not describe Linktree as tarot-only; Euge maintains Linktree contents herself.
     // Pinterest profile: https://www.pinterest.com/astrologicauge/
-    // (no invite_code or sender query).
-    // Linktree is https://linktr.ee/astrologica.witch
-    // (no share-tracking query). Do not point this slot at Mercado Libre.
-    // While the flag is off, Linktree is public only as the Productos dropdown item.
-    // Do not describe that link as tarot-only; Euge maintains Linktree contents herself.
-    // Pinterest stays hidden until the flag is on.
+    // (no invite_code or sender query). Keep this URL prepared and hidden
+    // in the Productos dropdown until Euge asks to show it.
     // Pack checkout remains on /productos.
-    // Fill later:
-    //   PRODUCTOS_SERVICIOS_ENABLED=1
-    'productos_servicios' => [
-        'enabled' => filter_var($env('PRODUCTOS_SERVICIOS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+    'productos_menu' => [
+        'linktree_url' => (string) $env('LINKTREE_URL', $env('TAROT_OUTBOUND_URL', 'https://linktr.ee/astrologica.witch')),
         'pinterest_url' => (string) $env('PINTEREST_URL', 'https://www.pinterest.com/astrologicauge/'),
-        'tarot_outbound_url' => (string) $env('TAROT_OUTBOUND_URL', 'https://linktr.ee/astrologica.witch'),
-        // Combos de lecturas: leave empty until Euge defines them. No placeholder products.
-        'reading_combos' => [],
     ],
 
     // Natal gift popup. Preview forces the winner modal without touching the real ledger
