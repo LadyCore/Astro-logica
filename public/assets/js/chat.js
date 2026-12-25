@@ -454,14 +454,16 @@
       quotaEl.classList.toggle("is-limited", left <= 0);
     }
     const blocked = left <= 0;
-    if (input) input.disabled = blocked || busy;
-    if (sendBtn) sendBtn.disabled = blocked || busy;
+    // Keep the composer usable after the free answer so a later question can
+    // open the pay popup. Only lock it while a request is in flight.
+    if (input) input.disabled = busy;
+    if (sendBtn) sendBtn.disabled = busy;
     if (!blocked) {
       checkoutUrl = null;
       packRequested = false;
       if (noticeMode === "pay") closeNotice();
     } else if (!fromPackFetch && !busy && noticeMode === null) {
-      // Do not auto-spam the modal on every sync; open when user hits limit mid-flow.
+      // Do not auto-spam the modal on every sync; open when the user tries another question.
     }
   }
 
@@ -646,13 +648,8 @@
         }
         appendMessage("assistant", data.reply || "");
         showStatus("", "");
-
-        if (remaining() <= 0) {
-          // Free exhausted → pay popup. Paid pack exhausted → rating invite.
-          const finishedPaid =
-            bonusBefore > 0 || usedBefore >= freeCap || hadPaidCredits();
-          showLimitNotice({ afterPaid: finishedPaid, forceRate: finishedPaid && bonusBefore > 0 });
-        }
+        // Do not open the pay / rate popup here: the free (or last paid) answer
+        // must stay readable. Later attempts hit remaining() <= 0 on submit.
       } catch (_) {
         showStatus(i18n.error || "", "error");
       } finally {

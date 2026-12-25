@@ -34,7 +34,7 @@ Never put the key in browser / `NEXT_PUBLIC_*` / client JS. Docs map: https://ww
 
 ## Chat pack (Mercado Pago Checkout Pro)
 
-When the **1 free** chat query for a person is used up, a dismissible page popup offers a **+3 pack** via Mercado Pago (not buried in the chat transcript). The buyer pays in Checkout Pro; a webhook (and the return URL as backup) credits the same name-scoped paid store. After the paid pack is exhausted, another popup invites a review on **Sobre Astro-lógica**. No bank-transfer codes in the buyer UI.
+When the **1 free** chat query for a person is used up, the answer stays readable. A later attempt to ask another question opens a dismissible page popup offering a **+3 pack** via Mercado Pago (not buried in the chat transcript). The buyer pays in Checkout Pro; a webhook (and the return URL as backup) credits the same name-scoped paid store. After the paid pack is exhausted, another popup invites a review on **Sobre Astro-lógica**. No bank-transfer codes in the buyer UI.
 
 | Variable | Purpose |
 | --- | --- |
