@@ -45,7 +45,7 @@ return [
     'carta.pdf_download' => 'Descargar reporte PDF',
     'carta.pdf_missing' => 'Falta la plantilla PDF en storage/templates/reporte-cn.pdf',
     'carta.pdf_need_chart' => 'Configurá la API key para habilitar la descarga del PDF.',
-    'carta.pdf_embed_deps' => 'Falta php-xml y/o un rasterizador (rsvg-convert / pymupdf) para incrustar el gráfico en el PDF. Ejecutá: php scripts/doctor-pdf.php',
+    'carta.pdf_embed_deps' => 'Por ahora no se puede descargar el PDF en este servidor. Igual podés calcular la carta y verla en esta página.',
 
     'gift.kicker' => 'Regalo de Astro-lógica',
     'gift.title' => 'Tu lectura natal, de regalo',
@@ -74,7 +74,7 @@ return [
     'solar.pdf_download' => 'Descargar reporte PDF',
     'solar.pdf_missing' => 'Falta la plantilla PDF en storage/templates/revolucion-solar.pdf',
     'solar.pdf_need_chart' => 'Configurá la API key para habilitar la descarga del PDF.',
-    'solar.pdf_embed_deps' => 'Falta php-xml y/o un rasterizador (rsvg-convert / pymupdf) para incrustar el gráfico en el PDF. Ejecutá: php scripts/doctor-pdf.php',
+    'solar.pdf_embed_deps' => 'Por ahora no se puede descargar el PDF en este servidor. Igual podés calcular la carta y verla en esta página.',
 
     'transit.eyebrow' => 'Cielo sobre tu natal',
     'transit.title' => 'Tránsitos',
@@ -86,7 +86,7 @@ return [
     'transit.pdf_download' => 'Descargar reporte PDF',
     'transit.pdf_missing' => 'Falta la plantilla PDF en storage/templates/transitos.pdf',
     'transit.pdf_need_chart' => 'Configurá la API key para habilitar la descarga del PDF.',
-    'transit.pdf_embed_deps' => 'Falta php-xml y/o un rasterizador (rsvg-convert / pymupdf) para incrustar el gráfico en el PDF. Ejecutá: php scripts/doctor-pdf.php',
+    'transit.pdf_embed_deps' => 'Por ahora no se puede descargar el PDF en este servidor. Igual podés calcular la carta y verla en esta página.',
 
     'synastry.eyebrow' => 'Match astral',
     'synastry.title' => 'Sinastría',
@@ -111,7 +111,7 @@ return [
     'synastry.pdf_note' => 'Descarga la lectura actual (aspectos y pulsos).',
     'synastry.pdf_need_chart' => 'Configurá la API key para habilitar la descarga del PDF.',
     'synastry.pdf_missing' => 'Falta la plantilla PDF en storage/templates/sinastria.pdf',
-    'synastry.pdf_embed_deps' => 'Falta php-xml y/o un rasterizador (rsvg-convert / pymupdf) para incrustar el gráfico en el PDF. Ejecutá: php scripts/doctor-pdf.php',
+    'synastry.pdf_embed_deps' => 'Por ahora no se puede descargar el PDF en este servidor. Igual podés calcular la carta y verla en esta página.',
 
     'composite.eyebrow' => 'ADN del vínculo',
     'composite.title' => 'Carta compuesta',
@@ -125,7 +125,7 @@ return [
     'composite.pdf_note' => 'Descarga la lectura de puntos medios del vínculo.',
     'composite.pdf_need_chart' => 'Configurá la API key para habilitar la descarga del PDF.',
     'composite.pdf_missing' => 'Falta la plantilla PDF en storage/templates/carta-compuesta.pdf',
-    'composite.pdf_embed_deps' => 'Falta php-xml y/o un rasterizador (rsvg-convert / pymupdf) para incrustar el gráfico en el PDF. Ejecutá: php scripts/doctor-pdf.php',
+    'composite.pdf_embed_deps' => 'Por ahora no se puede descargar el PDF en este servidor. Igual podés calcular la carta y verla en esta página.',
 
     'horoscope.eyebrow' => 'Horóscopo semanal',
     'horoscope.title' => 'Horóscopo semanal',

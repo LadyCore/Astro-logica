@@ -39,6 +39,7 @@ $yes = static fn (bool $ok): string => $ok ? 'OK' : 'MISSING';
 echo "Astro-lógica PDF chart embed doctor\n";
 echo str_repeat('-', 40) . "\n";
 echo 'php-xml (xml_parser_create): ' . $yes($diag['php_xml']) . "\n";
+echo 'shell exec:                  ' . $yes(!empty($diag['shell'])) . "\n";
 echo 'rsvg-convert (librsvg):      ' . $yes($diag['rsvg_convert']) . "\n";
 echo 'pymupdf (python3):           ' . $yes($diag['pymupdf']) . "\n";
 echo 'php Imagick:                 ' . $yes($diag['imagick']) . "\n";

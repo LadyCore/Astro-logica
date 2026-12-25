@@ -45,7 +45,7 @@ return [
     'carta.pdf_download' => 'Download PDF report',
     'carta.pdf_missing' => 'Missing PDF template at storage/templates/reporte-cn.pdf',
     'carta.pdf_need_chart' => 'Set the API key to enable PDF download.',
-    'carta.pdf_embed_deps' => 'Need php-xml and/or a rasterizer (rsvg-convert / pymupdf) to embed the chart in the PDF. Run: php scripts/doctor-pdf.php',
+    'carta.pdf_embed_deps' => 'PDF download is unavailable on this server right now. You can still calculate the chart and view it on this page.',
 
     'gift.kicker' => 'A gift from Astro-lógica',
     'gift.title' => 'Your natal reading, as a gift',
@@ -74,7 +74,7 @@ return [
     'solar.pdf_download' => 'Download PDF report',
     'solar.pdf_missing' => 'Missing PDF template at storage/templates/revolucion-solar.pdf',
     'solar.pdf_need_chart' => 'Set the API key to enable PDF download.',
-    'solar.pdf_embed_deps' => 'Need php-xml and/or a rasterizer (rsvg-convert / pymupdf) to embed the chart in the PDF. Run: php scripts/doctor-pdf.php',
+    'solar.pdf_embed_deps' => 'PDF download is unavailable on this server right now. You can still calculate the chart and view it on this page.',
 
     'transit.eyebrow' => 'Sky over your natal',
     'transit.title' => 'Transits',
@@ -86,7 +86,7 @@ return [
     'transit.pdf_download' => 'Download PDF report',
     'transit.pdf_missing' => 'Missing PDF template at storage/templates/transitos.pdf',
     'transit.pdf_need_chart' => 'Set the API key to enable PDF download.',
-    'transit.pdf_embed_deps' => 'Need php-xml and/or a rasterizer (rsvg-convert / pymupdf) to embed the chart in the PDF. Run: php scripts/doctor-pdf.php',
+    'transit.pdf_embed_deps' => 'PDF download is unavailable on this server right now. You can still calculate the chart and view it on this page.',
 
     'synastry.eyebrow' => 'Astral match',
     'synastry.title' => 'Synastry',
@@ -111,7 +111,7 @@ return [
     'synastry.pdf_note' => 'Downloads the current reading (aspects and scores).',
     'synastry.pdf_need_chart' => 'Set the API key to enable PDF download.',
     'synastry.pdf_missing' => 'Missing PDF template at storage/templates/sinastria.pdf',
-    'synastry.pdf_embed_deps' => 'Need php-xml and/or a rasterizer (rsvg-convert / pymupdf) to embed the chart in the PDF. Run: php scripts/doctor-pdf.php',
+    'synastry.pdf_embed_deps' => 'PDF download is unavailable on this server right now. You can still calculate the chart and view it on this page.',
 
     'composite.eyebrow' => 'DNA of the bond',
     'composite.title' => 'Composite chart',
@@ -125,7 +125,7 @@ return [
     'composite.pdf_note' => 'Downloads the midpoint reading of the bond.',
     'composite.pdf_need_chart' => 'Set the API key to enable PDF download.',
     'composite.pdf_missing' => 'Missing PDF template at storage/templates/carta-compuesta.pdf',
-    'composite.pdf_embed_deps' => 'Need php-xml and/or a rasterizer (rsvg-convert / pymupdf) to embed the chart in the PDF. Run: php scripts/doctor-pdf.php',
+    'composite.pdf_embed_deps' => 'PDF download is unavailable on this server right now. You can still calculate the chart and view it on this page.',
 
     'horoscope.eyebrow' => 'Weekly horoscope',
     'horoscope.title' => 'Weekly horoscope',

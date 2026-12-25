@@ -19,6 +19,11 @@ use setasign\Fpdi\Tcpdf\Fpdi;
  *   - Python `pymupdf`, AND/OR
  *   - PHP Imagick with SVG support
  *
+ * Shell rasterizers need `exec`. Shared hosts (Hostinger) often disable it.
+ * This class lives in `App\Support`, so every builtin is called with a leading
+ * backslash and a `function_exists` guard. Chart pages must still render when
+ * the shell is unavailable; PDF download then uses php-xml or degrades cleanly.
+ *
  * Without any of these, chart SVGs cannot be stamped and stamp() throws.
  */
 final class ChartSvgEmbedder
@@ -28,29 +33,57 @@ final class ChartSvgEmbedder
 
     public function __construct(private readonly string $tempDir)
     {
-        if (!is_dir($this->tempDir)) {
-            @mkdir($this->tempDir, 0775, true);
+        if (!\is_dir($this->tempDir)) {
+            @\mkdir($this->tempDir, 0775, true);
         }
     }
 
     /**
+     * True when PHP can spawn a process for raster helpers (python3 / rsvg-convert).
+     *
+     * `function_exists('exec')` is false when the builtin is listed in
+     * disable_functions. Never call unqualified `exec()` from this namespace:
+     * PHP would look for `App\Support\exec` and fatal.
+     */
+    public static function shellAvailable(): bool
+    {
+        return \function_exists('exec') && \function_exists('escapeshellarg');
+    }
+
+    /**
      * True when at least one SVG→PDF backend is available on this host.
+     *
+     * Must not throw: chart controllers call this on every GET.
      */
     public static function environmentReady(): bool
     {
-        return self::hasRasterBackend() || self::hasImageSvgBackend();
+        try {
+            $raster = self::hasRasterBackend();
+        } catch (\Throwable) {
+            $raster = false;
+        }
+
+        try {
+            return $raster || self::hasImageSvgBackend();
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     public static function hasImageSvgBackend(): bool
     {
-        return function_exists('xml_parser_create');
+        return \function_exists('xml_parser_create');
     }
 
     public static function hasRasterBackend(): bool
     {
-        return self::pymupdfAvailable()
-            || self::commandExists('rsvg-convert')
-            || (extension_loaded('imagick') && class_exists(\Imagick::class));
+        try {
+            return self::pymupdfAvailable()
+                || self::commandExists('rsvg-convert')
+                || (\extension_loaded('imagick') && \class_exists(\Imagick::class));
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**
@@ -59,6 +92,7 @@ final class ChartSvgEmbedder
      * @return array{
      *   ready: bool,
      *   php_xml: bool,
+     *   shell: bool,
      *   rsvg_convert: bool,
      *   pymupdf: bool,
      *   imagick: bool,
@@ -68,14 +102,18 @@ final class ChartSvgEmbedder
     public static function diagnose(): array
     {
         $phpXml = self::hasImageSvgBackend();
+        $shell = self::shellAvailable();
         $rsvg = self::commandExists('rsvg-convert');
         $pymupdf = self::pymupdfAvailable();
-        $imagick = extension_loaded('imagick') && class_exists(\Imagick::class);
+        $imagick = \extension_loaded('imagick') && \class_exists(\Imagick::class);
         $ready = $phpXml || $rsvg || $pymupdf || $imagick;
 
         $missing = [];
         if (!$phpXml) {
             $missing[] = 'php-xml (xml_parser_create) — required for TCPDF ImageSVG fallback';
+        }
+        if (!$shell) {
+            $missing[] = 'shell exec — disabled on this host; pymupdf and rsvg-convert cannot run';
         }
         if (!$rsvg && !$pymupdf && !$imagick) {
             $missing[] = 'rasterizer: install librsvg2-bin (rsvg-convert) and/or pip install pymupdf and/or php-imagick';
@@ -84,6 +122,7 @@ final class ChartSvgEmbedder
         return [
             'ready' => $ready,
             'php_xml' => $phpXml,
+            'shell' => $shell,
             'rsvg_convert' => $rsvg,
             'pymupdf' => $pymupdf,
             'imagick' => $imagick,
@@ -94,12 +133,12 @@ final class ChartSvgEmbedder
     public static function missingDepsMessage(string $locale = 'es'): string
     {
         if ($locale === 'en') {
-            return 'PDF chart embedding needs php-xml (xml_parser_create) and/or a rasterizer '
-                . '(rsvg-convert, pymupdf, or Imagick). Run: php scripts/doctor-pdf.php';
+            return 'PDF download is unavailable on this server right now. '
+                . 'You can still calculate the chart and view it on this page.';
         }
 
-        return 'Para incrustar el gráfico en el PDF hace falta php-xml (xml_parser_create) '
-            . 'y/o un rasterizador (rsvg-convert, pymupdf o Imagick). Ejecutá: php scripts/doctor-pdf.php';
+        return 'Por ahora no se puede descargar el PDF en este servidor. '
+            . 'Igual podés calcular la carta y verla en esta página.';
     }
 
     /**
@@ -109,8 +148,8 @@ final class ChartSvgEmbedder
      */
     public function stamp(Fpdi $pdf, string $svg, float $x, float $y, float $w, float $h): bool
     {
-        $svg = trim($svg);
-        if ($svg === '' || !str_contains($svg, '<svg')) {
+        $svg = \trim($svg);
+        if ($svg === '' || !\str_contains($svg, '<svg')) {
             return false;
         }
 
@@ -146,8 +185,8 @@ final class ChartSvgEmbedder
     public function cleanup(): void
     {
         foreach ($this->tempFiles as $path) {
-            if (is_file($path)) {
-                @unlink($path);
+            if (\is_file($path)) {
+                @\unlink($path);
             }
         }
         $this->tempFiles = [];
@@ -156,16 +195,16 @@ final class ChartSvgEmbedder
     private function normalizeSvg(string $svg): string
     {
         // TCPDF spot-color table uses lowercase "none"; FreeAstro / some SVGs emit "None".
-        $svg = preg_replace('/\b(fill|stroke)\s*=\s*"None"/i', '$1="none"', $svg) ?? $svg;
-        $svg = preg_replace("/\b(fill|stroke)\s*=\s*'None'/i", "$1='none'", $svg) ?? $svg;
-        $svg = str_replace(['fill:None', 'stroke:None', 'fill: None', 'stroke: None'], ['fill:none', 'stroke:none', 'fill:none', 'stroke:none'], $svg);
+        $svg = \preg_replace('/\b(fill|stroke)\s*=\s*"None"/i', '$1="none"', $svg) ?? $svg;
+        $svg = \preg_replace("/\b(fill|stroke)\s*=\s*'None'/i", "$1='none'", $svg) ?? $svg;
+        $svg = \str_replace(['fill:None', 'stroke:None', 'fill: None', 'stroke: None'], ['fill:none', 'stroke:none', 'fill:none', 'stroke:none'], $svg);
         return $svg;
     }
 
     private function rasterizeToPng(string $svg): ?string
     {
         $svgPath = $this->writeTempSvg($svg);
-        $pngPath = preg_replace('/\.svg$/i', '.png', $svgPath) ?: ($svgPath . '.png');
+        $pngPath = \preg_replace('/\.svg$/i', '.png', $svgPath) ?: ($svgPath . '.png');
 
         if ($this->rasterizeWithPymupdf($svgPath, $pngPath)) {
             $this->tempFiles[] = $pngPath;
@@ -185,6 +224,9 @@ final class ChartSvgEmbedder
 
     private function rasterizeWithPymupdf(string $svgPath, string $pngPath): bool
     {
+        if (!self::pymupdfAvailable()) {
+            return false;
+        }
         $script = <<<'PY'
 import sys
 try:
@@ -196,9 +238,11 @@ page = doc[0]
 pix = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
 pix.save(sys.argv[2])
 PY;
-        $cmd = 'python3 -c ' . escapeshellarg($script) . ' ' . escapeshellarg($svgPath) . ' ' . escapeshellarg($pngPath) . ' 2>/dev/null';
-        exec($cmd, $out, $code);
-        return $code === 0 && is_readable($pngPath) && filesize($pngPath) > 0;
+        $cmd = 'python3 -c ' . \escapeshellarg($script) . ' ' . \escapeshellarg($svgPath) . ' ' . \escapeshellarg($pngPath) . ' 2>/dev/null';
+        if (!self::runShell($cmd, $out, $code)) {
+            return false;
+        }
+        return $code === 0 && \is_readable($pngPath) && \filesize($pngPath) > 0;
     }
 
     private function rasterizeWithRsvg(string $svgPath, string $pngPath): bool
@@ -206,14 +250,16 @@ PY;
         if (!self::commandExists('rsvg-convert')) {
             return false;
         }
-        $cmd = 'rsvg-convert -w 1400 -h 1400 ' . escapeshellarg($svgPath) . ' -o ' . escapeshellarg($pngPath) . ' 2>/dev/null';
-        exec($cmd, $out, $code);
-        return $code === 0 && is_readable($pngPath) && filesize($pngPath) > 0;
+        $cmd = 'rsvg-convert -w 1400 -h 1400 ' . \escapeshellarg($svgPath) . ' -o ' . \escapeshellarg($pngPath) . ' 2>/dev/null';
+        if (!self::runShell($cmd, $out, $code)) {
+            return false;
+        }
+        return $code === 0 && \is_readable($pngPath) && \filesize($pngPath) > 0;
     }
 
     private function rasterizeWithImagick(string $svgPath, string $pngPath): bool
     {
-        if (!extension_loaded('imagick') || !class_exists(\Imagick::class)) {
+        if (!\extension_loaded('imagick') || !\class_exists(\Imagick::class)) {
             return false;
         }
         try {
@@ -224,7 +270,7 @@ PY;
             $img->writeImage($pngPath);
             $img->clear();
             $img->destroy();
-            return is_readable($pngPath) && filesize($pngPath) > 0;
+            return \is_readable($pngPath) && \filesize($pngPath) > 0;
         } catch (\Throwable) {
             return false;
         }
@@ -232,25 +278,57 @@ PY;
 
     private static function pymupdfAvailable(): bool
     {
-        $cmd = 'python3 -c ' . escapeshellarg('import pymupdf') . ' 2>/dev/null';
-        exec($cmd, $out, $code);
+        if (!self::shellAvailable()) {
+            return false;
+        }
+        $cmd = 'python3 -c ' . \escapeshellarg('import pymupdf') . ' 2>/dev/null';
+        if (!self::runShell($cmd, $out, $code)) {
+            return false;
+        }
         return $code === 0;
     }
 
     private static function commandExists(string $name): bool
     {
-        $cmd = 'command -v ' . escapeshellarg($name) . ' 2>/dev/null';
-        exec($cmd, $out, $code);
+        if (!self::shellAvailable()) {
+            return false;
+        }
+        $cmd = 'command -v ' . \escapeshellarg($name) . ' 2>/dev/null';
+        if (!self::runShell($cmd, $out, $code)) {
+            return false;
+        }
         return $code === 0 && isset($out[0]) && $out[0] !== '';
+    }
+
+    /**
+     * Run a shell command when exec is available. Never throws.
+     *
+     * @param list<string> $output
+     */
+    private static function runShell(string $command, ?array &$output, ?int &$code): bool
+    {
+        $output = [];
+        $code = 1;
+        if (!\function_exists('exec')) {
+            return false;
+        }
+        try {
+            \exec($command, $output, $code);
+        } catch (\Throwable) {
+            $output = [];
+            $code = 1;
+            return false;
+        }
+        return true;
     }
 
     private function writeTempSvg(string $svg): string
     {
-        $path = rtrim($this->tempDir, '/') . '/chart-embed-' . bin2hex(random_bytes(8)) . '.svg';
-        if (!str_starts_with($svg, '<?xml')) {
+        $path = \rtrim($this->tempDir, '/') . '/chart-embed-' . \bin2hex(\random_bytes(8)) . '.svg';
+        if (!\str_starts_with($svg, '<?xml')) {
             $svg = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . $svg;
         }
-        if (file_put_contents($path, $svg) === false) {
+        if (\file_put_contents($path, $svg) === false) {
             throw new RuntimeException('No se pudo preparar el SVG de la carta para el PDF.');
         }
         $this->tempFiles[] = $path;
