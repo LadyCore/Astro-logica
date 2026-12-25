@@ -3,6 +3,7 @@
  * Floating Hosted AI Chat — only after a chart result is visible.
  * Starts closed: astral FAB only; panel opens solely on FAB tap (never auto-open).
  * Limit / pay / rate prompts use a dismissible page modal (not inside the transcript).
+ * After the free answer is readable, the panel also shows a purchase prompt outside the transcript.
  *
  * @var array<string, mixed>|null $form
  * @var array{a: array<string, mixed>, b: array<string, mixed>}|null $couple
@@ -269,6 +270,14 @@ $boot = [
     <p class="astro-chat-quota" id="astro-chat-quota" aria-live="polite"></p>
     <div class="astro-chat-messages" id="astro-chat-messages" role="log" aria-live="polite"></div>
     <p class="astro-chat-status" id="astro-chat-status" hidden></p>
+
+    <!-- Purchase prompt lives in the panel, outside the transcript -->
+    <div class="astro-chat-pack" id="astro-chat-pack" hidden>
+      <p class="astro-chat-pack-title" id="astro-chat-pack-title"></p>
+      <p class="astro-chat-pack-lead" id="astro-chat-pack-lead"></p>
+      <p class="astro-chat-pack-price" id="astro-chat-pack-price"></p>
+      <button type="button" class="astro-chat-pack-cta" id="astro-chat-pack-cta"></button>
+    </div>
 
     <form class="astro-chat-form" id="astro-chat-form">
       <label class="visually-hidden" for="astro-chat-input"><?= htmlspecialchars($t('chat.placeholder'), ENT_QUOTES, 'UTF-8') ?></label>

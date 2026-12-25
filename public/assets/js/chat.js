@@ -31,6 +31,11 @@
   const messages = document.getElementById("astro-chat-messages");
   const statusEl = document.getElementById("astro-chat-status");
   const quotaEl = document.getElementById("astro-chat-quota");
+  const packPanel = document.getElementById("astro-chat-pack");
+  const packPanelTitle = document.getElementById("astro-chat-pack-title");
+  const packPanelLead = document.getElementById("astro-chat-pack-lead");
+  const packPanelPrice = document.getElementById("astro-chat-pack-price");
+  const packPanelCta = document.getElementById("astro-chat-pack-cta");
 
   const noticeRoot = document.getElementById("astro-notice-root");
   const noticeBackdrop = document.getElementById("astro-notice-backdrop");
@@ -52,6 +57,11 @@
   let packRequested = false;
   let checkoutUrl = null;
   let noticeMode = null; // "pay" | "rate" | null
+  let buyPromptTimer = null;
+  let buyPanelTimer = null;
+  let deferBuyPrompt = false;
+  const BUY_PANEL_DELAY_MS = 700;
+  const BUY_PROMPT_DELAY_MS = 4000;
   let freeCap = Math.max(1, Number(boot.free) || 1);
   let bonus = Math.max(0, Number(boot.bonus) || 0);
   // Server boot is authoritative for paid credits; localStorage may only raise used.
@@ -327,6 +337,7 @@
       });
     }
     checkoutUrl = url || checkoutUrl || null;
+    renderBuyPrompt(pack);
     openNotice("pay");
   }
 
@@ -432,6 +443,100 @@
     }
   }
 
+  function packPriceLine(pack) {
+    const arsRaw = (pack && pack.price_ars) || "";
+    const ars = formatArsAmount(arsRaw);
+    const currency = (pack && pack.currency) || "ARS";
+    const usd = (pack && pack.price_usd) || "1.25";
+    const amountLine = fillTemplate(i18n.pack_amount || "", {
+      ars: ars,
+      currency: currency,
+    });
+    const usdLine = fillTemplate(i18n.pack_amount_usd || "", { usd: usd });
+    const fxNote =
+      pack && pack.fx_tracks_oficial ? i18n.pack_fx_note || "" : "";
+    return [amountLine, usdLine, fxNote].filter(Boolean).join(" · ");
+  }
+
+  function hideBuyPrompt() {
+    if (buyPromptTimer) {
+      clearTimeout(buyPromptTimer);
+      buyPromptTimer = null;
+    }
+    if (buyPanelTimer) {
+      clearTimeout(buyPanelTimer);
+      buyPanelTimer = null;
+    }
+    deferBuyPrompt = false;
+    if (packPanel) packPanel.hidden = true;
+    root.classList.remove("has-pack");
+  }
+
+  function renderBuyPrompt(pack) {
+    if (!packPanel || remaining() > 0 || hadPaidCredits()) {
+      hideBuyPrompt();
+      return;
+    }
+    const cfg = pack || boot.pack || packCfg || {};
+    const queries = cfg.queries || 3;
+    const enabled = !!cfg.enabled;
+    if (packPanelTitle) {
+      packPanelTitle.textContent = fillTemplate(i18n.pack_title || "", {
+        count: queries,
+      });
+    }
+    if (packPanelLead) {
+      packPanelLead.textContent = [i18n.limit || "", enabled ? "" : i18n.pack_unavailable || ""]
+        .filter(Boolean)
+        .join(" ");
+    }
+    if (packPanelPrice) {
+      packPanelPrice.textContent = enabled ? packPriceLine(cfg) : "";
+    }
+    if (packPanelCta) {
+      packPanelCta.hidden = false;
+      packPanelCta.disabled = packLoading;
+      packPanelCta.textContent = enabled
+        ? i18n.pack_cta || "Pagar con Mercado Pago"
+        : i18n.pack_unavailable || "";
+    }
+    packPanel.hidden = false;
+    root.classList.add("has-pack");
+  }
+
+  function scheduleBuyPromptAfterAnswer() {
+    if (remaining() > 0) {
+      hideBuyPrompt();
+      return;
+    }
+    if (hadPaidCredits()) {
+      hideBuyPrompt();
+      return;
+    }
+    // Paint the free answer first, then show how to buy more questions.
+    deferBuyPrompt = true;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (messages) messages.scrollTop = messages.scrollHeight;
+        if (buyPanelTimer) clearTimeout(buyPanelTimer);
+        buyPanelTimer = setTimeout(() => {
+          buyPanelTimer = null;
+          deferBuyPrompt = false;
+          if (remaining() <= 0 && !hadPaidCredits()) {
+            renderBuyPrompt(boot.pack || packCfg);
+          }
+        }, BUY_PANEL_DELAY_MS);
+        if (buyPromptTimer) clearTimeout(buyPromptTimer);
+        buyPromptTimer = setTimeout(() => {
+          buyPromptTimer = null;
+          if (remaining() <= 0 && !hadPaidCredits() && noticeMode === null) {
+            showLimitNotice({ afterPaid: false });
+          }
+        }, BUY_PROMPT_DELAY_MS);
+      });
+    });
+  }
+
   function showLimitNotice(opts) {
     const options = opts || {};
     const afterPaid = !!options.afterPaid || (hadPaidCredits() && remaining() <= 0);
@@ -461,9 +566,12 @@
     if (!blocked) {
       checkoutUrl = null;
       packRequested = false;
+      hideBuyPrompt();
       if (noticeMode === "pay") closeNotice();
-    } else if (!fromPackFetch && !busy && noticeMode === null) {
-      // Do not auto-spam the modal on every sync; open when the user tries another question.
+    } else if (!hadPaidCredits() && !deferBuyPrompt) {
+      renderBuyPrompt(boot.pack || packCfg);
+    } else if (hadPaidCredits()) {
+      hideBuyPrompt();
     }
   }
 
@@ -561,16 +669,24 @@
   noticeClose && noticeClose.addEventListener("click", () => closeNotice());
   noticeBackdrop && noticeBackdrop.addEventListener("click", () => closeNotice());
 
+  async function startPackCheckout() {
+    if (packLoading) return;
+    if (!checkoutUrl) {
+      const url = await ensurePackCheckout();
+      if (!url) return;
+    }
+    if (checkoutUrl) {
+      window.location.href = checkoutUrl;
+    }
+  }
+
   packCtaBtn &&
-    packCtaBtn.addEventListener("click", async () => {
-      if (packLoading) return;
-      if (!checkoutUrl) {
-        const url = await ensurePackCheckout();
-        if (!url) return;
-      }
-      if (checkoutUrl) {
-        window.location.href = checkoutUrl;
-      }
+    packCtaBtn.addEventListener("click", () => {
+      startPackCheckout();
+    });
+  packPanelCta &&
+    packPanelCta.addEventListener("click", () => {
+      showLimitNotice({ afterPaid: hadPaidCredits() });
     });
 
   form &&
@@ -648,8 +764,10 @@
         }
         appendMessage("assistant", data.reply || "");
         showStatus("", "");
-        // Do not open the pay / rate popup here: the free (or last paid) answer
-        // must stay readable. Later attempts hit remaining() <= 0 on submit.
+        if (remaining() <= 0 && !hadPaidCredits()) {
+          // Answer first; buy prompt after it is on screen. Do not cover it yet.
+          scheduleBuyPromptAfterAnswer();
+        }
       } catch (_) {
         showStatus(i18n.error || "", "error");
       } finally {
