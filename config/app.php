@@ -111,6 +111,12 @@ return [
         'pinterest_url' => (string) $env('PINTEREST_URL', 'https://www.pinterest.com/astrologicauge/'),
     ],
 
+    // Home season podcast. Clean show URL only (no share-tracking query).
+    // Embed the show, not a single episode, so new episodes stay at the top.
+    'season_podcast' => [
+        'show_url' => (string) $env('SPOTIFY_SHOW_URL', 'https://open.spotify.com/show/15wEyrB3EtGu9RKdWaVQ0M'),
+    ],
+
     // Natal gift popup. Preview forces the winner modal without touching the real ledger
     // or spending a FreeAstroAPI natal-report credit. Turn off with NATAL_GIFT_PREVIEW=0.
     'natal_gift' => [

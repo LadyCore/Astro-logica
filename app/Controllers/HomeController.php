@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Services\AstroService;
 use App\Support\ChineseZodiac;
+use App\Support\ProductosServicios;
 use App\Support\SolarSeason;
 
 final class HomeController extends Controller
@@ -43,6 +44,7 @@ final class HomeController extends Controller
             'showDemoNoKeyBadge' => $showDemoNoKeyBadge,
             'skySourceLabel' => $skySourceLabel,
             'season' => $this->zodiacSeason($astro, $seasonMoment),
+            'seasonPodcast' => $this->seasonPodcast(),
             'chineseYear' => $this->chineseYearOfMoment($astro, $sky->moment),
             'pageClass' => 'page-home',
             'activeNav' => 'inicio',
@@ -128,5 +130,26 @@ final class HomeController extends Controller
         $tz = (string) ($this->config['timezone'] ?? 'America/Argentina/Buenos_Aires');
 
         return SolarSeason::forMoment($moment, $astro->getSolarIngresses($moment), $tz);
+    }
+
+    /**
+     * Spotify show for the home season block. Query strings are dropped.
+     *
+     * @return array{show_url:string,embed_url:string,show_id:string}|null
+     */
+    private function seasonPodcast(): ?array
+    {
+        $url = ProductosServicios::publicUrl($this->config['season_podcast']['show_url'] ?? '');
+        if ($url === null || !preg_match('#^https://open\.spotify\.com/show/([A-Za-z0-9]+)$#', $url, $match)) {
+            return null;
+        }
+
+        $showId = $match[1];
+
+        return [
+            'show_url' => $url,
+            'embed_url' => 'https://open.spotify.com/embed/show/' . $showId . '?theme=0',
+            'show_id' => $showId,
+        ];
     }
 }
