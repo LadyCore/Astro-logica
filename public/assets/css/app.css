@@ -3204,7 +3204,9 @@ body.has-astro-notice {
 }
 
 [data-theme="light"] .sobre-about-body {
-  color: color-mix(in srgb, var(--ink) 78%, var(--muted));
+  /* --ink is cream in light mode; use the same darker secondary as Cielo del día */
+  color: #453c32;
+  opacity: 1;
 }
 
 [data-theme="light"] .sobre-review {
