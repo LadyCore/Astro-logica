@@ -42,6 +42,10 @@ $phaseEs = [
 ];
 $phaseLabel = $phaseEs[$phase->slug] ?? $phase->name;
 
+$cycleGuideHref = is_array($seasonPodcast ?? null) && ($seasonPodcast['show_url'] ?? '') !== ''
+    ? (string) $seasonPodcast['show_url']
+    : 'https://open.spotify.com/show/15wEyrB3EtGu9RKdWaVQ0M';
+
 $moonBody = $sky->body('Moon');
 $moonSignId = $moonBody ? strtolower($moonBody->signId) : 'cancer';
 $moonSignName = $signEs[$moonSignId] ?? ($moonBody->sign ?? 'Cáncer');
@@ -244,7 +248,7 @@ $interpFor = static function ($body) use ($interpretations): string {
       <p class="home-season-blurb"><?= htmlspecialchars($season['blurb'], ENT_QUOTES, 'UTF-8') ?></p>
     </div>
     <div class="home-season-cta">
-      <a class="btn btn-outline" href="/hoy">Escuchá la guía del ciclo <span aria-hidden="true">→</span></a>
+      <a class="btn btn-outline" href="<?= htmlspecialchars($cycleGuideHref, ENT_QUOTES, 'UTF-8') ?>">Escuchá la guía del ciclo <span aria-hidden="true">→</span></a>
     </div>
     <?php if (is_array($seasonPodcast ?? null)): ?>
       <div class="home-season-podcast">
