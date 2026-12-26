@@ -35,6 +35,11 @@ $langSwitchUrl = static function (string $code) use ($lang): string {
     $query['lang'] = $code;
     return $path . '?' . http_build_query($query);
 };
+
+// Hostinger CDN caches /assets/css/app.css for a week. A filemtime query
+// makes each CSS upload a new URL so visitors get the current stylesheet.
+$cssFile = dirname(__DIR__, 3) . '/public/assets/css/app.css';
+$cssVersion = is_readable($cssFile) ? (string) filemtime($cssFile) : '1';
 ?>
 <!DOCTYPE html>
 <html lang="<?= htmlspecialchars($lang, ENT_QUOTES, 'UTF-8') ?>" data-theme="dark" data-lang="<?= htmlspecialchars($lang, ENT_QUOTES, 'UTF-8') ?>">
@@ -47,7 +52,7 @@ $langSwitchUrl = static function (string $code) use ($lang): string {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/css/app.css">
+  <link rel="stylesheet" href="/assets/css/app.css?v=<?= htmlspecialchars($cssVersion, ENT_QUOTES, 'UTF-8') ?>">
   <script>
     (function () {
       try {
