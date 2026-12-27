@@ -37,6 +37,8 @@ $assert(
 $fields = PsychologicalReportPdfBranding::requestFields($config);
 $assert($fields['pdf_footer_label'] === 'Astro-lógica', 'request fields footer');
 $assert($fields['include_profile_branding_logo'] === false, 'request fields logo off');
+$assert(($fields['include_chart_in_pdf'] ?? false) === true, 'request fields include the natal wheel');
+$assert(($fields['output_format'] ?? '') === 'pdf', 'request fields ask for a PDF');
 
 $merged = PsychologicalReportPdfBranding::applyToRequest([
     'enabled' => true,
@@ -51,6 +53,7 @@ $query = PsychologicalReportPdfBranding::downloadQuery($config);
 $assert($query['format'] === 'pdf', 'download format pdf');
 $assert($query['include_profile_branding_logo'] === 'false', 'download query logo off');
 $assert($query['pdf_footer_label'] === 'Astro-lógica', 'download query footer label');
+$assert(($query['include_chart_in_pdf'] ?? '') === 'true', 'download query includes the natal wheel');
 
 $url = PsychologicalReportPdfBranding::pdfDownloadUrl(
     'https://api.freeastroapi.com',

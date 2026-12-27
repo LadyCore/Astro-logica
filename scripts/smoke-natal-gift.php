@@ -6,7 +6,7 @@ declare(strict_types=1);
 /**
  * Smoke: natal gift winner selection, preview isolation, email capture,
  * decline/release of an unsaved prize, the report-credit gate, and delivery
- * that keeps checking until a finished report is mailed to Euge with the
+ * that keeps checking until a finished report PDF is mailed to Euge with the
  * winner email. Does not call FreeAstroAPI and does not spend report credits.
  *
  * Usage: php scripts/smoke-natal-gift.php
@@ -278,9 +278,20 @@ $outboxFiles = glob($tmp . '/outbox/*.json') ?: [];
 $assert($outboxFiles !== [], 'dry-run handoff is written to the local outbox');
 $outbox = json_decode((string) file_get_contents($outboxFiles[0]), true);
 $assert(is_array($outbox) && ($outbox['to'] ?? '') === 'astro.logica.uge@gmail.com', 'outbox recipient is Euge');
-$assert(is_array($outbox) && str_contains((string) ($outbox['body'] ?? ''), 'ganadora@example.com'), 'handoff includes the winner email');
-$assert(is_array($outbox) && str_contains((string) ($outbox['body'] ?? ''), 'Stub natal report'), 'handoff includes the English report');
+$assert(is_array($outbox) && str_contains((string) ($outbox['body'] ?? ''), 'Winner email: ganadora@example.com'), 'handoff includes the winner email');
+$assert(is_array($outbox) && !str_contains((string) ($outbox['body'] ?? ''), 'Stub natal report'), 'handoff is not markdown-only report text');
+$assert(is_array($outbox) && ($outbox['attachment_type'] ?? '') === 'application/pdf', 'handoff attachment type is PDF');
+$assert(is_array($outbox) && is_readable((string) ($outbox['attachment_path'] ?? '')), 'handoff PDF is stored with the outbox');
+$assert(is_array($outbox) && str_starts_with((string) file_get_contents((string) $outbox['attachment_path']), '%PDF'), 'handoff attachment is a PDF');
+$assert(is_readable($tmp . '/reports/' . $deliveryWin['win_id'] . '.pdf'), 'delivery keeps the report PDF');
 $assert(is_array($outbox) && ($outbox['to'] ?? '') !== 'ganadora@example.com', 'handoff is not addressed to the winner');
+$mime = (new NatalGiftMailer($config))->mimeParts((new NatalGiftMailer($config))->buildMessage(
+    ['id' => (string) $deliveryWin['win_id'], 'email' => 'ganadora@example.com', 'birth' => $form],
+    (string) file_get_contents((string) $outbox['attachment_path'])
+));
+$assert(str_contains($mime['body'], 'Content-Type: application/pdf'), 'MIME handoff attaches the PDF');
+$assert(str_contains($mime['body'], 'Winner email: ganadora@example.com'), 'MIME handoff shows the winner email');
+$assert(!str_contains($mime['body'], 'Stub natal report'), 'MIME handoff does not send the markdown report');
 
 $mailFailWin = NatalGiftStore::considerSuccessfulNatal($config, $form);
 // First later calculation may lose; force a later winner only if needed.
@@ -297,7 +308,7 @@ NatalGiftDelivery::setHooks(
         'markdown' => "# Kept report\n",
         'error' => null,
     ],
-    static fn (array $win, string $markdown, bool $dryRun): array => ['ok' => false, 'error' => 'mail_failed'],
+    static fn (array $win, string $pdfBytes, bool $dryRun): array => ['ok' => false, 'error' => 'mail_failed'],
 );
 $mailFailed = NatalGiftDelivery::afterEmailSaved($config, (string) $mailFailWin['claim_token']);
 $assert(($mailFailed['ok'] ?? true) === false && ($mailFailed['status'] ?? '') === 'failed', 'mail failure is recorded');
@@ -307,6 +318,8 @@ $assert(($failedRow['email'] ?? null) === 'otra@example.com', 'mail failure keep
 $assert(is_array($failedRow['birth'] ?? null), 'mail failure keeps the birth data');
 $assert(($failedRow['delivery']['status'] ?? '') === 'failed', 'mail failure stays retryable');
 $assert(is_readable($tmp . '/reports/' . $mailFailWin['win_id'] . '.md'), 'mail failure keeps the generated report');
+$assert(is_readable($tmp . '/reports/' . $mailFailWin['win_id'] . '.pdf'), 'mail failure keeps the generated PDF');
+$assert(str_starts_with((string) file_get_contents($tmp . '/reports/' . $mailFailWin['win_id'] . '.pdf'), '%PDF'), 'kept report file is a PDF');
 
 $mailRetryGeneratorCalls = 0;
 NatalGiftDelivery::setHooks(
@@ -334,15 +347,19 @@ foreach ($retryOutbox as $outboxFile) {
     if (!is_array($payload)) {
         continue;
     }
+    $pdfPath = (string) ($payload['attachment_path'] ?? '');
     if (($payload['to'] ?? '') === 'astro.logica.uge@gmail.com'
-        && str_contains((string) ($payload['body'] ?? ''), 'otra@example.com')
-        && str_contains((string) ($payload['body'] ?? ''), 'Kept report')
+        && str_contains((string) ($payload['body'] ?? ''), 'Winner email: otra@example.com')
+        && !str_contains((string) ($payload['body'] ?? ''), 'Kept report')
+        && ($payload['attachment_type'] ?? '') === 'application/pdf'
+        && is_readable($pdfPath)
+        && str_starts_with((string) file_get_contents($pdfPath), '%PDF')
     ) {
         $foundRetryHandoff = true;
         break;
     }
 }
-$assert($foundRetryHandoff, 'retried handoff goes to Euge with the winner email and saved report');
+$assert($foundRetryHandoff, 'retried handoff goes to Euge with the winner email and saved PDF');
 
 // A report that is still generating at claim time is checked again, then mailed.
 NatalGiftStore::resetForTests();
@@ -398,7 +415,9 @@ foreach ($delayedOutboxFiles as $outboxFile) {
 }
 $assert(is_array($delayedOutbox) && ($delayedOutbox['to'] ?? '') === 'astro.logica.uge@gmail.com', 'delayed handoff recipient is Euge');
 $assert(is_array($delayedOutbox) && str_contains((string) ($delayedOutbox['body'] ?? ''), 'Winner email: demorada@example.com'), 'delayed handoff shows the winner email');
-$assert(is_array($delayedOutbox) && str_contains((string) ($delayedOutbox['body'] ?? ''), 'Delayed English report'), 'delayed handoff includes the English report');
+$assert(is_array($delayedOutbox) && !str_contains((string) ($delayedOutbox['body'] ?? ''), 'Delayed English report'), 'delayed handoff is not markdown-only report text');
+$assert(is_array($delayedOutbox) && ($delayedOutbox['attachment_type'] ?? '') === 'application/pdf', 'delayed handoff attaches a PDF');
+$assert(is_array($delayedOutbox) && is_readable((string) ($delayedOutbox['attachment_path'] ?? '')) && str_starts_with((string) file_get_contents((string) $delayedOutbox['attachment_path']), '%PDF'), 'delayed handoff PDF is present');
 $assert(is_array($delayedOutbox) && ($delayedOutbox['to'] ?? '') !== 'demorada@example.com', 'delayed handoff is not addressed to the winner');
 
 $claimController = (string) file_get_contents($root . '/app/Controllers/NatalGiftController.php');
@@ -410,6 +429,9 @@ $assert(str_contains($indexSrc, 'NatalGiftDelivery::retryDue'), 'later page load
 $deliverySrc = (string) file_get_contents($root . '/app/Services/NatalGiftDelivery.php');
 $assert(str_contains($deliverySrc, 'watchUntilSettled'), 'delivery keeps checking until the report is ready');
 $assert(str_contains($reportClientSrc, "request('GET'"), 'an existing report job is polled with GET');
+$assert(str_contains($reportClientSrc, 'function downloadPdf'), 'completed jobs download the FreeAstroAPI PDF');
+$assert(str_contains($reportClientSrc, 'include_chart_in_pdf'), 'report generation asks for the natal wheel in the PDF');
+$assert(str_contains($reportClientSrc, 'pdfDownloadUrl'), 'PDF download uses the branded FreeAstroAPI PDF URL');
 
 $config['natal_gift']['preview'] = true;
 $previewDelivery = NatalGiftStore::considerSuccessfulNatal($config, $form);

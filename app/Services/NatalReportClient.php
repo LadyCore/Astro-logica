@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\PsychologicalReportPdfBranding;
+
 /**
  * FreeAstroAPI natal psychological report client.
  *
  * Starts an async English report from stored birth data and polls
- * GET /api/v1/natal/report/{job_id}. Callers must not use this in preview
- * or dry-run mode: a fresh report spends a report credit.
+ * GET /api/v1/natal/report/{job_id}. A completed job PDF is downloaded
+ * with GET format=pdf and does not spend another report credit.
+ * Callers must not use start() in preview or dry-run mode: a fresh
+ * report spends a report credit.
  */
 final class NatalReportClient
 {
@@ -99,6 +103,35 @@ final class NatalReportClient
     }
 
     /**
+     * Download the FreeAstroAPI PDF for a completed job, including the natal wheel.
+     * GET only. Does not start a report and does not spend a credit.
+     *
+     * @return array{ok:bool, pdf:?string, error:?string}
+     */
+    public function downloadPdf(string $jobId): array
+    {
+        if ($this->apiKey() === '') {
+            return ['ok' => false, 'pdf' => null, 'error' => 'missing_api_key'];
+        }
+        $jobId = trim($jobId);
+        if ($jobId === '') {
+            return ['ok' => false, 'pdf' => null, 'error' => 'missing_job'];
+        }
+
+        $url = PsychologicalReportPdfBranding::pdfDownloadUrl($this->baseUrl(), $jobId, $this->config);
+        $response = $this->requestPdf($url);
+        if (!$response['ok']) {
+            return ['ok' => false, 'pdf' => null, 'error' => $response['error']];
+        }
+        $pdf = $response['body'];
+        if (!is_string($pdf) || !str_starts_with($pdf, '%PDF')) {
+            return ['ok' => false, 'pdf' => null, 'error' => 'pdf_not_ready'];
+        }
+
+        return ['ok' => true, 'pdf' => $pdf, 'error' => null];
+    }
+
+    /**
      * @param array<string, mixed> $birth
      * @return array<string, mixed>
      */
@@ -114,14 +147,15 @@ final class NatalReportClient
             'time_known' => !empty($birth['time_known']),
             'city' => (string) ($birth['city'] ?? ''),
             'tz_str' => (string) ($birth['tz_str'] ?? 'AUTO'),
-            'psychological_report' => [
+            'psychological_report' => PsychologicalReportPdfBranding::applyToRequest([
                 'enabled' => true,
                 'mode' => 'async',
                 'style' => 'standard',
                 'language' => 'en',
                 'markdown' => true,
-                'output_format' => 'json',
-            ],
+                'output_format' => 'pdf',
+                'include_chart_in_pdf' => true,
+            ], $this->config),
         ];
         if (isset($birth['lat'], $birth['lng'])) {
             $body['lat'] = (float) $birth['lat'];
@@ -182,6 +216,45 @@ final class NatalReportClient
         }
 
         return ['ok' => true, 'body' => $decoded, 'error' => null];
+    }
+
+    /**
+     * @return array{ok:bool, body:string, error:?string}
+     */
+    private function requestPdf(string $url): array
+    {
+        $ch = curl_init($url);
+        if ($ch === false) {
+            return ['ok' => false, 'body' => '', 'error' => 'curl_init'];
+        }
+
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CUSTOMREQUEST => 'GET',
+            CURLOPT_HTTPHEADER => [
+                'Accept: application/pdf',
+                'x-api-key: ' . $this->apiKey(),
+            ],
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_FOLLOWLOCATION => true,
+        ]);
+        $raw = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+
+        if (!is_string($raw) || $raw === '') {
+            return ['ok' => false, 'body' => '', 'error' => $curlError !== '' ? $curlError : 'empty_response'];
+        }
+        if ($code < 200 || $code >= 300) {
+            $decoded = json_decode($raw, true);
+            $message = is_array($decoded) && is_string($decoded['message'] ?? null)
+                ? $decoded['message']
+                : 'http_' . $code;
+            return ['ok' => false, 'body' => '', 'error' => $message];
+        }
+
+        return ['ok' => true, 'body' => $raw, 'error' => null];
     }
 
     /**
