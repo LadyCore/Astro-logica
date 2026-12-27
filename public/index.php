@@ -16,6 +16,13 @@ $uri = rtrim($uri, '/') ?: '/';
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
 $routes = [
+    'GET /robots.txt' => [\App\Controllers\DiscoverabilityController::class, 'robots'],
+    'HEAD /robots.txt' => [\App\Controllers\DiscoverabilityController::class, 'robots'],
+    'GET /sitemap.xml' => [\App\Controllers\DiscoverabilityController::class, 'sitemap'],
+    'HEAD /sitemap.xml' => [\App\Controllers\DiscoverabilityController::class, 'sitemap'],
+    'GET /llms.txt' => [\App\Controllers\DiscoverabilityController::class, 'llms'],
+    'HEAD /llms.txt' => [\App\Controllers\DiscoverabilityController::class, 'llms'],
+
     'GET /' => [\App\Controllers\HomeController::class, 'index'],
     'GET /hoy' => [\App\Controllers\HoyController::class, 'index'],
     'GET /cielo-del-dia' => [\App\Controllers\HoyController::class, 'index'],

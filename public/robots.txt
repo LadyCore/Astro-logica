@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /desbloquear
+Disallow: /api/
+Disallow: /pago/
+
+Sitemap: https://astro-logica.online/sitemap.xml

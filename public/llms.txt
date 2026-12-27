@@ -1,0 +1,32 @@
+# Astro-lógica
+
+> Con los Pies en la Tierra y el Corazón en las Estrellas
+
+Astro-lógica es el sitio de astrología de Euge (Uge). Ahí podés ver el cielo del día, calcular tu carta natal, tu revolución solar, tus tránsitos, la sinastría y la carta compuesta, y leer el horóscopo semanal, el personalizado y el chino.
+
+Sitio: https://astro-logica.online/
+Sobre el proyecto: https://astro-logica.online/sobre
+Contacto: astro.logica.uge@gmail.com
+Linktree: https://linktr.ee/astrologica.witch
+Podcast en Spotify: https://open.spotify.com/show/15wEyrB3EtGu9RKdWaVQ0M
+
+## Páginas públicas
+
+- [Inicio](https://astro-logica.online/): Inicio del sitio: cielo del día, temporada zodiacal, horóscopo chino y acceso a las cartas.
+- [Cielo del día](https://astro-logica.online/hoy): Fase lunar, posiciones planetarias e interpretación del cielo de hoy.
+- [Carta astral](https://astro-logica.online/carta-astral): Cálculo de la carta natal con fecha, hora y lugar de nacimiento.
+- [Revolución solar](https://astro-logica.online/revolucion-solar): Carta del año: el cielo del cumpleaños, cuando el Sol vuelve a tu longitud natal.
+- [Tránsitos](https://astro-logica.online/transitos): El cielo de ahora sobre tu carta natal, con aspectos activos y bi-rueda.
+- [Sinastría](https://astro-logica.online/sinastria): Cruce de dos cartas natales para leer la dinámica del vínculo.
+- [Carta compuesta](https://astro-logica.online/carta-compuesta): La tercera carta del vínculo, armada con los puntos medios de dos nacimientos.
+- [Horóscopo semanal](https://astro-logica.online/horoscopo-semanal): Horóscopo de la semana según el signo solar.
+- [Horóscopo personalizado](https://astro-logica.online/horoscopo-personalizado): Lectura semanal armada con fecha, hora y lugar de nacimiento.
+- [Horóscopo chino](https://astro-logica.online/horoscopo-chino): Animal y elemento según el calendario lunisolar y la fecha de nacimiento.
+- [Productos](https://astro-logica.online/productos): Packs pagos del chat de la carta y del horóscopo personalizado. El contacto de soporte es astro.logica.uge@gmail.com.
+- [Sobre Astro-lógica](https://astro-logica.online/sobre): Quién es Euge y cómo nació el proyecto. Las reseñas públicas se publican en esta página.
+
+## Notas
+
+- El idioma principal del sitio es el español.
+- `/cielo-del-dia`, `/carta-natal`, `/tu-horoscopo` y `/sobre-astro-logica` son las mismas páginas que `/hoy`, `/carta-astral`, `/horoscopo-semanal` y `/sobre`.
+- El mapa para buscadores está en https://astro-logica.online/sitemap.xml.

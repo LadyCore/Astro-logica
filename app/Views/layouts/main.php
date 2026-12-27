@@ -40,6 +40,22 @@ $langSwitchUrl = static function (string $code) use ($lang): string {
 // makes each CSS upload a new URL so visitors get the current stylesheet.
 $cssFile = dirname(__DIR__, 3) . '/public/assets/css/app.css';
 $cssVersion = is_readable($cssFile) ? (string) filemtime($cssFile) : '1';
+
+$discoverPage = \App\Support\SiteDiscoverability::pageForPath(
+    \App\Support\SiteDiscoverability::requestPath()
+);
+$documentTitle = is_array($discoverPage)
+    ? $discoverPage['title']
+    : ($title . ' · ' . $appName);
+$metaDescription = is_array($discoverPage)
+    ? $discoverPage['description']
+    : ($appName . ' — ' . $tagline);
+$canonicalUrl = is_array($discoverPage)
+    ? \App\Support\SiteDiscoverability::absoluteUrl($discoverPage['path'])
+    : null;
+$jsonLd = is_array($discoverPage)
+    ? \App\Support\SiteDiscoverability::jsonLd($config)
+    : null;
 ?>
 <!DOCTYPE html>
 <html lang="<?= htmlspecialchars($lang, ENT_QUOTES, 'UTF-8') ?>" data-theme="dark" data-lang="<?= htmlspecialchars($lang, ENT_QUOTES, 'UTF-8') ?>">
@@ -47,8 +63,14 @@ $cssVersion = is_readable($cssFile) ? (string) filemtime($cssFile) : '1';
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title><?= htmlspecialchars($title . ' · ' . $appName, ENT_QUOTES, 'UTF-8') ?></title>
-  <meta name="description" content="<?= htmlspecialchars($appName . ' — ' . $tagline, ENT_QUOTES, 'UTF-8') ?>">
+  <title><?= htmlspecialchars($documentTitle, ENT_QUOTES, 'UTF-8') ?></title>
+  <meta name="description" content="<?= htmlspecialchars($metaDescription, ENT_QUOTES, 'UTF-8') ?>">
+  <?php if (is_string($canonicalUrl)): ?>
+  <link rel="canonical" href="<?= htmlspecialchars($canonicalUrl, ENT_QUOTES, 'UTF-8') ?>">
+  <?php endif; ?>
+  <?php if (is_array($jsonLd)): ?>
+  <script type="application/ld+json"><?= json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+  <?php endif; ?>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet">
