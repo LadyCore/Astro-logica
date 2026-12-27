@@ -469,11 +469,16 @@ $assert(in_array('month_first', $creditReturned['kinds'] ?? [], true), 'returned
 
 NatalGiftStore::setRng(static fn (int $min, int $max): int => $min);
 $oneCreditRandom = NatalGiftStore::considerSuccessfulNatal($config, $form);
-$assert($oneCreditRandom === null, 'one remaining credit already promised to the first winner does not award the random gift');
+$assert(is_array($oneCreditRandom) && ($oneCreditRandom['kinds'] ?? []) === ['month_random'], 'one remaining credit can still award the later monthly gift');
 $oneCreditState = NatalGiftStore::readState();
-$assert(($oneCreditState['months'][$month]['random_win_id'] ?? null) === null, 'one remaining credit does not lock the random gift');
+$assert(($oneCreditState['months'][$month]['random_win_id'] ?? null) === ($oneCreditRandom['win_id'] ?? null), 'one remaining credit can lock the random gift');
 
+NatalGiftStore::resetForTests();
+NatalGiftStore::setDirectory($tmp);
 $allowCredits(2);
+$config['natal_gift']['preview'] = false;
+$twoCreditFirst = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($twoCreditFirst), 'two remaining credits can award the first gift');
 NatalGiftStore::setRng(static fn (int $min, int $max): int => $min);
 $twoCreditRandom = NatalGiftStore::considerSuccessfulNatal($config, $form);
 $assert(is_array($twoCreditRandom) && ($twoCreditRandom['kinds'] ?? []) === ['month_random'], 'two available credits can award the later monthly gift');

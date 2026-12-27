@@ -112,7 +112,7 @@ final class NatalGiftStore
             $randomOpen = ($monthState['first_win_id'] ?? null) !== null
                 && ($monthState['random_win_id'] ?? null) === null;
             $creditReady = ($firstOpen || $randomOpen)
-                && self::hasReportCreditForGift($config, $state);
+                && self::hasReportCreditForGift($config);
 
             if ($creditReady && ($state['lifetime_first_win_id'] ?? null) === null) {
                 $kinds[] = 'lifetime_first';
@@ -511,8 +511,7 @@ final class NatalGiftStore
      */
     private static function openPreviewWin(array $config, array $birth): ?array
     {
-        $state = self::readJson(self::statePath(), self::emptyState());
-        if (!self::hasReportCreditForGift($config, $state, false)) {
+        if (!self::hasReportCreditForGift($config)) {
             return null;
         }
 
@@ -628,23 +627,15 @@ final class NatalGiftStore
     }
 
     /**
-     * True only when a full natal report credit is free for a new gift.
-     * Failed credit checks count as no credit.
+     * True while any FreeAstroAPI credit remains for a full natal report.
+     * Failed credit checks count as no credit. Hide the popup only then.
      *
      * @param array<string, mixed> $config
-     * @param array<string, mixed> $state
      */
-    private static function hasReportCreditForGift(array $config, array $state, bool $reserveOutstanding = true): bool
+    private static function hasReportCreditForGift(array $config): bool
     {
         $remaining = self::remainingReportCredits($config);
-        if ($remaining === null || $remaining < 1) {
-            return false;
-        }
-        if (!$reserveOutstanding) {
-            return true;
-        }
-
-        return $remaining > self::unfulfilledGiftCount($state);
+        return $remaining !== null && $remaining >= 1;
     }
 
     /**
@@ -668,37 +659,6 @@ final class NatalGiftStore
         } catch (\Throwable) {
             return null;
         }
-    }
-
-    /**
-     * Real wins that still need a fresh report credit.
-     *
-     * @param array<string, mixed> $state
-     */
-    private static function unfulfilledGiftCount(array $state): int
-    {
-        $wins = is_array($state['wins'] ?? null) ? $state['wins'] : [];
-        $count = 0;
-        foreach ($wins as $id => $row) {
-            if (!is_array($row) || !empty($row['preview']) || !empty($row['declined'])) {
-                continue;
-            }
-            $status = (string) (($row['delivery']['status'] ?? '') ?: '');
-            if ($status === 'mailed' || $status === 'dry_run') {
-                continue;
-            }
-            $jobId = $row['delivery']['job_id'] ?? null;
-            if (is_string($jobId) && $jobId !== '' && !str_starts_with($jobId, 'dry-run-')) {
-                continue;
-            }
-            $winId = (string) ($row['id'] ?? $id);
-            if ($winId !== '' && is_readable(self::storeDir() . '/reports/' . $winId . '.md')) {
-                continue;
-            }
-            $count++;
-        }
-
-        return $count;
     }
 
     /**
