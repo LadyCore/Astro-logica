@@ -165,7 +165,7 @@ Natal psychological reports from FreeAstroAPI (when wired) must use `App\Support
 
 ## Natal gift popup
 
-After a successful **Carta Astral** calculation, a winner sees a page popup (not inside the chat panel) asking for an email so the full natal reading PDF can be sent later. When a real winner saves an email, the site generates the full English natal report from the birth data stored with that win and emails the report plus the winner’s address to `astro.logica.uge@gmail.com`. The report is not emailed to the winner. Preview mode does not generate a report or spend a credit. If generation or mail fails, the email and birth data stay saved and `php scripts/retry-natal-gift-delivery.php` can retry.
+After a successful **Carta Astral** calculation, a winner sees a page popup (not inside the chat panel) asking for an email so the full natal reading PDF can be sent later. The popup appears only when a FreeAstroAPI report credit is available for a full natal psychological report. The site checks `GET /api/v1/natal/report-credits` before awarding the gift. If no credit remains, or the credit check fails, the popup stays hidden and no new gift win is locked. When a real winner saves an email, the site generates the full English natal report from the birth data stored with that win and emails the report plus the winner’s address to `astro.logica.uge@gmail.com`. The report is not emailed to the winner. Preview mode does not generate a report or spend a credit. If generation or mail fails, the email and birth data stay saved and `php scripts/retry-natal-gift-delivery.php` can retry.
 
 Winner rules (calendar month in `America/Argentina/Buenos_Aires`):
 

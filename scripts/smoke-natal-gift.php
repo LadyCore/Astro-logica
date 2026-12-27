@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 /**
  * Smoke: natal gift winner selection, preview isolation, email capture,
- * and decline/release of an unsaved prize.
+ * decline/release of an unsaved prize, and the report-credit gate.
  * Does not call FreeAstroAPI and does not spend report credits.
  *
  * Usage: php scripts/smoke-natal-gift.php
@@ -33,6 +33,10 @@ $tmp = sys_get_temp_dir() . '/astro-natal-gift-smoke-' . bin2hex(random_bytes(4)
 @mkdir($tmp, 0775, true);
 NatalGiftStore::setDirectory($tmp);
 NatalGiftStore::resetForTests();
+$allowCredits = static function (int $remaining = 50): void {
+    NatalGiftStore::setCreditChecker(static fn (array $config): int => $remaining);
+};
+$allowCredits();
 
 $config = require $root . '/config/app.php';
 $config['timezone'] = 'America/Argentina/Buenos_Aires';
@@ -126,6 +130,7 @@ $assert(($realWin['email'] ?? null) === 'ganadora@example.com', 'preview email d
 // Fresh ledger: a calculation after the 12th can still take the random gift.
 NatalGiftStore::resetForTests();
 NatalGiftStore::setDirectory($tmp);
+$allowCredits();
 $config['natal_gift']['preview'] = false;
 NatalGiftStore::considerSuccessfulNatal($config, $form); // lifetime + month first
 NatalGiftStore::setRng(static fn (int $min, int $max): int => $max); // lose until the late calc
@@ -155,6 +160,7 @@ $assert(($lateStateAfter['months'][$month]['random_win_id'] ?? null) === ($lateW
 // Decline without email releases the prize for the next eligible calculation.
 NatalGiftStore::resetForTests();
 NatalGiftStore::setDirectory($tmp);
+$allowCredits();
 $config['natal_gift']['preview'] = false;
 $releaseFirst = NatalGiftStore::considerSuccessfulNatal($config, $form);
 $assert(is_array($releaseFirst), 'release path starts with the first winner');
@@ -228,12 +234,19 @@ $assert(($brand['pdf_footer_label'] ?? '') === 'Astro-lógica', 'future gift PDF
 $natalController = (string) file_get_contents($root . '/app/Controllers/NatalController.php');
 $assert(!str_contains($natalController, 'NatalReportClient'), 'chart calculation does not start a natal report');
 $assert(!str_contains($natalController, 'psychological_report'), 'chart calculation does not request a psychological report');
+$assert(str_contains($natalController, 'considerSuccessfulNatal'), 'chart calculation still asks the gift store after a successful wheel');
+$giftStoreSrc = (string) file_get_contents($root . '/app/Support/NatalGiftStore.php');
+$assert(str_contains($giftStoreSrc, 'remainingReportCredits'), 'gift award checks remaining report credits');
+$reportClientSrc = (string) file_get_contents($root . '/app/Services/NatalReportClient.php');
+$assert(str_contains($reportClientSrc, '/api/v1/natal/report-credits'), 'credit check uses the FreeAstroAPI report-credits GET');
+$assert(str_contains($reportClientSrc, "request('GET', \$this->creditsPath()"), 'credit check is a GET, not a natal calculate POST');
 
 // Delivery dry run: stubbed report and outbox mail. No /natal/report call.
 $config['natal_gift']['preview'] = false;
 $config['natal_gift']['delivery_dry_run'] = true;
 NatalGiftStore::resetForTests();
 NatalGiftStore::setDirectory($tmp);
+$allowCredits();
 NatalGiftDelivery::setHooks(null, null);
 $deliveryWin = NatalGiftStore::considerSuccessfulNatal($config, $form);
 $assert(is_array($deliveryWin), 'delivery path starts with a real winner');
@@ -321,6 +334,52 @@ $assert(str_contains($popupJs, '/carta-astral/regalo-declinar'), 'Sí posts the 
 $assert(str_contains($popupView, 'natal-gift-confirm-root'), 'second confirmation popup is on the page');
 $assert(str_contains($es, '¿Estás seguro de que querés perder tu premio?'), 'Spanish confirm copy uses seguro and voseo');
 $assert(!str_contains($es, 'Estás segura'), 'Spanish confirm copy is not gendered as segura');
+
+// No report credit: count the calculation, do not lock a win, do not show the popup.
+NatalGiftStore::resetForTests();
+NatalGiftStore::setDirectory($tmp);
+$config['natal_gift']['preview'] = false;
+NatalGiftStore::setCreditChecker(static fn (array $config): int => 0);
+$noCreditFirst = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert($noCreditFirst === null, 'no report credit does not award the first gift');
+$noCreditState = NatalGiftStore::readState();
+$assert(($noCreditState['lifetime_first_win_id'] ?? null) === null, 'no report credit does not lock the lifetime first win');
+$assert(($noCreditState['months'][$month]['first_win_id'] ?? null) === null, 'no report credit does not lock the month first win');
+$assert(($noCreditState['months'][$month]['calc_count'] ?? 0) === 1, 'no report credit still counts the natal calculation');
+$assert(($noCreditState['wins'] ?? []) === [], 'no report credit does not record a gift win');
+
+NatalGiftStore::setCreditChecker(static fn (array $config): ?int => null);
+$failedCredit = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert($failedCredit === null, 'a failed credit check does not award the gift');
+$failedCreditState = NatalGiftStore::readState();
+$assert(($failedCreditState['lifetime_first_win_id'] ?? null) === null, 'a failed credit check does not lock a gift win');
+$assert(($failedCreditState['months'][$month]['calc_count'] ?? 0) === 2, 'a failed credit check still counts the natal calculation');
+
+$allowCredits(1);
+$creditReturned = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($creditReturned), 'the first gift can still be awarded after a credit is available');
+$assert(in_array('month_first', $creditReturned['kinds'] ?? [], true), 'returned credit still uses the month-first rule');
+
+NatalGiftStore::setRng(static fn (int $min, int $max): int => $min);
+$oneCreditRandom = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert($oneCreditRandom === null, 'one remaining credit already promised to the first winner does not award the random gift');
+$oneCreditState = NatalGiftStore::readState();
+$assert(($oneCreditState['months'][$month]['random_win_id'] ?? null) === null, 'one remaining credit does not lock the random gift');
+
+$allowCredits(2);
+NatalGiftStore::setRng(static fn (int $min, int $max): int => $min);
+$twoCreditRandom = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($twoCreditRandom) && ($twoCreditRandom['kinds'] ?? []) === ['month_random'], 'two available credits can award the later monthly gift');
+
+NatalGiftStore::resetForTests();
+NatalGiftStore::setDirectory($tmp);
+NatalGiftStore::setCreditChecker(static fn (array $config): int => 0);
+$config['natal_gift']['preview'] = true;
+$previewNoCredit = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert($previewNoCredit === null, 'preview popup stays hidden when no report credit is available');
+$allowCredits();
+$previewWithCredit = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($previewWithCredit) && !empty($previewWithCredit['preview']), 'preview popup can show when a report credit is available');
 
 NatalGiftStore::resetForTests();
 NatalGiftStore::setDirectory(null);

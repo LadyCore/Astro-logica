@@ -45,6 +45,33 @@ final class NatalReportClient
     }
 
     /**
+     * Remaining FreeAstroAPI natal report credits.
+     * GET only — does not start a report and does not spend a credit.
+     * A failed check returns null so callers can treat it as no credit.
+     */
+    public function remainingReportCredits(): ?int
+    {
+        if ($this->apiKey() === '') {
+            return null;
+        }
+
+        $response = $this->request('GET', $this->creditsPath(), null, null);
+        if (!$response['ok']) {
+            return null;
+        }
+
+        $raw = $response['body']['report_credits_remaining'] ?? null;
+        if (is_int($raw)) {
+            return max(0, $raw);
+        }
+        if (is_numeric($raw)) {
+            return max(0, (int) $raw);
+        }
+
+        return null;
+    }
+
+    /**
      * @return array{ok:bool, job_id:?string, status:?string, markdown:?string, error:?string}
      */
     public function poll(string $jobId): array
@@ -245,5 +272,12 @@ final class NatalReportClient
         $report = is_array($this->config['psychological_report'] ?? null) ? $this->config['psychological_report'] : [];
         $path = (string) ($report['report_path'] ?? '/api/v1/natal/report');
         return $path !== '' ? $path : '/api/v1/natal/report';
+    }
+
+    private function creditsPath(): string
+    {
+        $report = is_array($this->config['psychological_report'] ?? null) ? $this->config['psychological_report'] : [];
+        $path = (string) ($report['credits_path'] ?? '/api/v1/natal/report-credits');
+        return $path !== '' ? $path : '/api/v1/natal/report-credits';
     }
 }

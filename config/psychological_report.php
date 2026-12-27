@@ -16,4 +16,6 @@ return [
     'pdf_footer_label' => 'Astro-lógica',
     'include_profile_branding_logo' => false,
     'report_path' => '/api/v1/natal/report',
+    // GET only. Used before the gift popup is shown; does not spend a credit.
+    'credits_path' => '/api/v1/natal/report-credits',
 ];

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Services\NatalReportClient;
+
 /**
  * Monthly natal-chart gift: winner selection + email capture.
  *
@@ -27,6 +29,10 @@ namespace App\Support;
  * a monthly random win reopens so a later calculation can still take the
  * even chance. A saved email keeps the prize. Preview declines stay on the
  * preview ledger.
+ *
+ * The gift popup is shown only when a FreeAstroAPI report credit is available
+ * for a full natal psychological report. If the credit check fails or no
+ * credit remains, this calculation is counted and no new win is locked.
  */
 final class NatalGiftStore
 {
@@ -37,6 +43,9 @@ final class NatalGiftStore
 
     /** @var callable(int,int):int|null */
     private static $rng = null;
+
+    /** @var callable(array<string, mixed>):(?int)|null */
+    private static $creditChecker = null;
 
     public static function setDirectory(?string $dir): void
     {
@@ -51,6 +60,17 @@ final class NatalGiftStore
     public static function setRng(?callable $rng): void
     {
         self::$rng = $rng;
+    }
+
+    /**
+     * Test hook. Return remaining report credits, or null when the check fails.
+     * Pass null to restore the live FreeAstroAPI GET.
+     *
+     * @param callable(array<string, mixed>):(?int)|null $checker
+     */
+    public static function setCreditChecker(?callable $checker): void
+    {
+        self::$creditChecker = $checker;
     }
 
     /**
@@ -73,7 +93,7 @@ final class NatalGiftStore
     {
         $birth = self::birthSnapshot($form);
         if (self::previewEnabled($config)) {
-            return self::openPreviewWin($birth);
+            return self::openPreviewWin($config, $birth);
         }
 
         return self::withLock(self::statePath(), function () use ($config, $birth): ?array {
@@ -87,16 +107,24 @@ final class NatalGiftStore
             $monthState['calc_count'] = (int) $monthState['calc_count'] + 1;
 
             $kinds = [];
-            if (($state['lifetime_first_win_id'] ?? null) === null) {
+            $firstOpen = ($state['lifetime_first_win_id'] ?? null) === null
+                || ($monthState['first_win_id'] ?? null) === null;
+            $randomOpen = ($monthState['first_win_id'] ?? null) !== null
+                && ($monthState['random_win_id'] ?? null) === null;
+            $creditReady = ($firstOpen || $randomOpen)
+                && self::hasReportCreditForGift($config, $state);
+
+            if ($creditReady && ($state['lifetime_first_win_id'] ?? null) === null) {
                 $kinds[] = 'lifetime_first';
             }
-            if (($monthState['first_win_id'] ?? null) === null) {
+            if ($creditReady && ($monthState['first_win_id'] ?? null) === null) {
                 $kinds[] = 'month_first';
-            } elseif (($monthState['random_win_id'] ?? null) === null) {
+            } elseif ($randomOpen) {
                 $monthState['later_count'] = (int) $monthState['later_count'] + 1;
                 // Decide now, while this visitor is on the page. Even odds, never automatic.
                 // The first later calculation that wins keeps the gift for the rest of the month.
-                if (self::drawInt(1, 2) === 1) {
+                // Skip the draw when no report credit is available so the gift stays open.
+                if ($creditReady && self::drawInt(1, 2) === 1) {
                     $kinds[] = 'month_random';
                     $monthState['random_locked'] = true;
                 }
@@ -435,6 +463,7 @@ final class NatalGiftStore
     public static function resetForTests(): void
     {
         self::$rng = null;
+        self::$creditChecker = null;
         foreach ([self::statePath(), self::previewPath(), self::lockPath(self::statePath()), self::lockPath(self::previewPath())] as $path) {
             if (is_file($path)) {
                 @unlink($path);
@@ -476,12 +505,18 @@ final class NatalGiftStore
     }
 
     /**
+     * @param array<string, mixed> $config
      * @param array<string, mixed> $birth
-     * @return array{win_id:string, claim_token:string, kinds:list<string>, preview:bool, month:string}
+     * @return array{win_id:string, claim_token:string, kinds:list<string>, preview:bool, month:string}|null
      */
-    private static function openPreviewWin(array $birth): array
+    private static function openPreviewWin(array $config, array $birth): ?array
     {
-        return self::withLock(self::previewPath(), function () use ($birth): array {
+        $state = self::readJson(self::statePath(), self::emptyState());
+        if (!self::hasReportCreditForGift($config, $state, false)) {
+            return null;
+        }
+
+        return self::withLock(self::previewPath(), function () use ($birth): ?array {
             $preview = self::readJson(self::previewPath(), ['wins' => []]);
             $month = (new \DateTimeImmutable('now', new \DateTimeZone(self::TIMEZONE)))->format('Y-m');
             $win = self::makeWin(['preview'], $month, $birth, true);
@@ -590,6 +625,80 @@ final class NatalGiftStore
             return (int) (self::$rng)($min, $max);
         }
         return random_int($min, $max);
+    }
+
+    /**
+     * True only when a full natal report credit is free for a new gift.
+     * Failed credit checks count as no credit.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $state
+     */
+    private static function hasReportCreditForGift(array $config, array $state, bool $reserveOutstanding = true): bool
+    {
+        $remaining = self::remainingReportCredits($config);
+        if ($remaining === null || $remaining < 1) {
+            return false;
+        }
+        if (!$reserveOutstanding) {
+            return true;
+        }
+
+        return $remaining > self::unfulfilledGiftCount($state);
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    private static function remainingReportCredits(array $config): ?int
+    {
+        try {
+            if (self::$creditChecker !== null) {
+                $remaining = (self::$creditChecker)($config);
+                if (is_int($remaining)) {
+                    return max(0, $remaining);
+                }
+                if (is_numeric($remaining)) {
+                    return max(0, (int) $remaining);
+                }
+                return null;
+            }
+
+            return (new NatalReportClient($config))->remainingReportCredits();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Real wins that still need a fresh report credit.
+     *
+     * @param array<string, mixed> $state
+     */
+    private static function unfulfilledGiftCount(array $state): int
+    {
+        $wins = is_array($state['wins'] ?? null) ? $state['wins'] : [];
+        $count = 0;
+        foreach ($wins as $id => $row) {
+            if (!is_array($row) || !empty($row['preview']) || !empty($row['declined'])) {
+                continue;
+            }
+            $status = (string) (($row['delivery']['status'] ?? '') ?: '');
+            if ($status === 'mailed' || $status === 'dry_run') {
+                continue;
+            }
+            $jobId = $row['delivery']['job_id'] ?? null;
+            if (is_string($jobId) && $jobId !== '' && !str_starts_with($jobId, 'dry-run-')) {
+                continue;
+            }
+            $winId = (string) ($row['id'] ?? $id);
+            if ($winId !== '' && is_readable(self::storeDir() . '/reports/' . $winId . '.md')) {
+                continue;
+            }
+            $count++;
+        }
+
+        return $count;
     }
 
     /**
