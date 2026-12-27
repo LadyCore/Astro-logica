@@ -43,13 +43,28 @@ final class NatalGiftController extends Controller
             return;
         }
 
+        $preview = false;
         try {
-            NatalGiftDelivery::afterEmailSaved($this->config, $token);
+            $delivery = NatalGiftDelivery::afterEmailSaved($this->config, $token);
+            $preview = ($delivery['status'] ?? '') === 'preview';
         } catch (\Throwable) {
             // The email and birth data stay saved so delivery can be retried.
         }
 
+        // Thanks is not delivery. The visitor can leave while the site keeps
+        // checking until the English report is ready and mailed to Euge.
         $this->json(200, ['ok' => true, 'message' => $this->t('gift.thanks')]);
+        $this->releaseVisitor();
+
+        if ($preview) {
+            return;
+        }
+
+        try {
+            NatalGiftDelivery::watchUntilSettled($this->config, $token);
+        } catch (\Throwable) {
+            // Pending deliveries are retried on later page loads.
+        }
     }
 
     public function decline(): void
@@ -86,7 +101,28 @@ final class NatalGiftController extends Controller
      */
     private function json(int $status, array $payload): void
     {
+        $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE);
+        $body = is_string($encoded) ? $encoded : '{"ok":false}';
         http_response_code($status);
-        echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+        header('Content-Length: ' . (string) strlen($body));
+        header('Connection: close');
+        echo $body;
+    }
+
+    private function releaseVisitor(): void
+    {
+        ignore_user_abort(true);
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+            return;
+        }
+        if (function_exists('litespeed_finish_request')) {
+            litespeed_finish_request();
+            return;
+        }
+        if (ob_get_level() > 0) {
+            @ob_end_flush();
+        }
+        @flush();
     }
 }
