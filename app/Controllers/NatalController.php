@@ -53,7 +53,8 @@ final class NatalController extends Controller
                     if ($chartSvg === null) {
                         $error = $this->t('api.chart_missing');
                     } else {
-                        // Winner popup only after a successful natal wheel. Never calls natal/report.
+                        // Winner popup only after a successful natal wheel, and only when a
+                        // report credit is available. Never calls natal/report.
                         $gift = NatalGiftStore::considerSuccessfulNatal($this->config, $form);
                     }
                 } catch (\Throwable $e) {
