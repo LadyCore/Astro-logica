@@ -10,6 +10,11 @@ use App\Support\NatalGiftStore;
  * After a winner saves an email, generate the English natal report and
  * hand it to Euge with that winner email. Preview and dry-run never call
  * the report API and never send mail.
+ *
+ * The thanks shown to the visitor is not delivery. After that response,
+ * watchUntilSettled keeps checking until the English report is ready and
+ * mailed. Later page loads retry unfinished deliveries. A mail failure
+ * keeps the saved report and retries the handoff.
  */
 final class NatalGiftDelivery
 {
@@ -49,6 +54,137 @@ final class NatalGiftDelivery
     }
 
     /**
+     * Keep checking this claim until the English report is mailed, dry-run,
+     * or the watch window ends. Safe to call after the thanks response.
+     *
+     * @param array<string, mixed> $config
+     * @return array{ok:bool, skipped:bool, status:string, error:?string}
+     */
+    public static function watchUntilSettled(array $config, string $claimToken): array
+    {
+        ignore_user_abort(true);
+        $watchSeconds = self::setting($config, 'watch_seconds', 720);
+        $pollSeconds = self::setting($config, 'poll_seconds', 15);
+        @set_time_limit($watchSeconds + 30);
+
+        $deadline = time() + $watchSeconds;
+        $reportStartFailures = 0;
+        $last = [
+            'ok' => false,
+            'skipped' => true,
+            'status' => 'missing',
+            'error' => 'token',
+        ];
+
+        while (true) {
+            $claim = NatalGiftStore::findClaim($claimToken);
+            if ($claim === null) {
+                return ['ok' => false, 'skipped' => true, 'status' => 'missing', 'error' => 'token'];
+            }
+            if (!empty($claim['preview'])) {
+                return ['ok' => true, 'skipped' => true, 'status' => 'preview', 'error' => null];
+            }
+
+            $win = $claim['win'];
+            $delivery = is_array($win['delivery'] ?? null) ? $win['delivery'] : [];
+            $status = (string) ($delivery['status'] ?? '');
+            if ($status === 'mailed' || $status === 'dry_run') {
+                return ['ok' => true, 'skipped' => true, 'status' => $status, 'error' => null];
+            }
+
+            $stage = (string) ($delivery['stage'] ?? '');
+            $jobId = isset($delivery['job_id']) && is_string($delivery['job_id']) ? $delivery['job_id'] : '';
+            $reportPath = NatalGiftStore::reportsDir() . '/' . (string) ($win['id'] ?? '') . '.md';
+            $hasReport = is_readable($reportPath) && trim((string) file_get_contents($reportPath)) !== '';
+
+            // A failed start with no job and no saved report should not hammer
+            // natal/calculate in a tight loop. Later page loads can try again.
+            if ($status === 'failed' && $stage === 'report' && $jobId === '' && !$hasReport) {
+                if ($reportStartFailures >= 1) {
+                    return $last['status'] === 'missing'
+                        ? ['ok' => false, 'skipped' => false, 'status' => 'failed', 'error' => (string) ($delivery['error'] ?? 'report_failed')]
+                        : $last;
+                }
+            }
+
+            $last = self::deliverWin($config, $win);
+            if (($last['status'] ?? '') === 'mailed' || ($last['status'] ?? '') === 'dry_run') {
+                return $last;
+            }
+            if (($last['status'] ?? '') === 'failed' && ($last['error'] ?? '') !== null) {
+                $fresh = NatalGiftStore::findClaim($claimToken);
+                $freshDelivery = is_array($fresh['win']['delivery'] ?? null) ? $fresh['win']['delivery'] : [];
+                $freshJob = isset($freshDelivery['job_id']) && is_string($freshDelivery['job_id']) ? $freshDelivery['job_id'] : '';
+                $freshStage = (string) ($freshDelivery['stage'] ?? '');
+                $freshHasReport = is_readable($reportPath) && trim((string) @file_get_contents($reportPath)) !== '';
+                if ($freshStage === 'report' && $freshJob === '' && !$freshHasReport) {
+                    $reportStartFailures++;
+                }
+            }
+
+            if (time() >= $deadline) {
+                return $last;
+            }
+            if ($pollSeconds > 0) {
+                sleep($pollSeconds);
+            } else {
+                usleep(50000);
+            }
+        }
+    }
+
+    /**
+     * One throttled pass over unfinished gift deliveries. Page loads call this
+     * so a report that finishes after the claim request is still mailed.
+     *
+     * @param array<string, mixed> $config
+     * @return list<array{ok:bool, skipped:bool, status:string, error:?string}>
+     */
+    public static function retryDue(array $config): array
+    {
+        $pending = NatalGiftStore::pendingDeliveries();
+        if ($pending === []) {
+            return [];
+        }
+
+        $interval = self::setting($config, 'retry_interval_seconds', 15);
+        $stampPath = dirname(NatalGiftStore::outboxDir()) . '/delivery-check.json';
+        $lockPath = $stampPath . '.lock';
+        $lock = @fopen($lockPath, 'c+');
+        if ($lock === false) {
+            return [];
+        }
+        if (!flock($lock, LOCK_EX | LOCK_NB)) {
+            fclose($lock);
+            return [];
+        }
+
+        try {
+            $now = time();
+            $last = 0;
+            if (is_readable($stampPath)) {
+                $decoded = json_decode((string) file_get_contents($stampPath), true);
+                if (is_array($decoded)) {
+                    $last = (int) ($decoded['last_at'] ?? 0);
+                }
+            }
+            if ($interval > 0 && $last > 0 && ($now - $last) < $interval) {
+                return [];
+            }
+            @file_put_contents($stampPath, json_encode(['last_at' => $now], JSON_UNESCAPED_UNICODE), LOCK_EX);
+
+            $results = [];
+            foreach (NatalGiftStore::pendingDeliveries() as $win) {
+                $results[] = self::deliverWin($config, $win);
+            }
+            return $results;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /**
      * @param array<string, mixed> $config
      * @return list<array{ok:bool, skipped:bool, status:string, error:?string}>
      */
@@ -68,14 +204,15 @@ final class NatalGiftDelivery
      */
     private static function deliverWin(array $config, array $win): array
     {
-        $winId = (string) ($win['id'] ?? '');
-        $email = trim((string) ($win['email'] ?? ''));
-        $birth = is_array($win['birth'] ?? null) ? $win['birth'] : [];
-        if ($winId === '' || $email === '' || !empty($win['declined']) || !empty($win['preview'])) {
+        $fresh = self::freshWin($win);
+        $winId = (string) ($fresh['id'] ?? '');
+        $email = trim((string) ($fresh['email'] ?? ''));
+        $birth = is_array($fresh['birth'] ?? null) ? $fresh['birth'] : [];
+        if ($winId === '' || $email === '' || !empty($fresh['declined']) || !empty($fresh['preview'])) {
             return ['ok' => false, 'skipped' => true, 'status' => 'skipped', 'error' => 'not_eligible'];
         }
 
-        $delivery = is_array($win['delivery'] ?? null) ? $win['delivery'] : [];
+        $delivery = is_array($fresh['delivery'] ?? null) ? $fresh['delivery'] : [];
         if (($delivery['status'] ?? '') === 'mailed') {
             return ['ok' => true, 'skipped' => true, 'status' => 'mailed', 'error' => null];
         }
@@ -84,16 +221,20 @@ final class NatalGiftDelivery
         $attempts = (int) ($delivery['attempts'] ?? 0) + 1;
         $reportPath = NatalGiftStore::reportsDir() . '/' . $winId . '.md';
         $markdown = is_readable($reportPath) ? (string) file_get_contents($reportPath) : '';
+        $jobId = isset($delivery['job_id']) && is_string($delivery['job_id']) ? $delivery['job_id'] : null;
 
         if (trim($markdown) === '') {
             $generated = self::generate($config, $birth, $winId, $delivery, $dryRun);
+            if (isset($generated['job_id']) && is_string($generated['job_id']) && $generated['job_id'] !== '') {
+                $jobId = $generated['job_id'];
+            }
             if (!$generated['ok']) {
                 self::record($winId, [
                     'status' => 'failed',
                     'stage' => 'report',
                     'error' => $generated['error'],
                     'attempts' => $attempts,
-                    'job_id' => $generated['job_id'],
+                    'job_id' => $jobId,
                     'updated_at' => time(),
                 ]);
                 return ['ok' => false, 'skipped' => false, 'status' => 'failed', 'error' => $generated['error']];
@@ -104,7 +245,7 @@ final class NatalGiftDelivery
                     'stage' => 'report',
                     'error' => null,
                     'attempts' => $attempts,
-                    'job_id' => $generated['job_id'],
+                    'job_id' => $jobId,
                     'updated_at' => time(),
                 ]);
                 return ['ok' => true, 'skipped' => false, 'status' => 'generating', 'error' => null];
@@ -113,8 +254,7 @@ final class NatalGiftDelivery
             @file_put_contents($reportPath, $markdown, LOCK_EX);
         }
 
-        $fresh = NatalGiftStore::findClaim((string) ($win['claim_token'] ?? ''));
-        $mailWin = is_array($fresh['win'] ?? null) ? $fresh['win'] : $win;
+        $mailWin = self::freshWin($fresh);
         $mailWin['email'] = $email;
         $mailWin['birth'] = $birth;
 
@@ -125,7 +265,7 @@ final class NatalGiftDelivery
                 'stage' => 'mail',
                 'error' => $mailed['error'],
                 'attempts' => $attempts,
-                'job_id' => $delivery['job_id'] ?? null,
+                'job_id' => $jobId,
                 'report_path' => $reportPath,
                 'updated_at' => time(),
             ]);
@@ -137,7 +277,7 @@ final class NatalGiftDelivery
             'stage' => 'mail',
             'error' => null,
             'attempts' => $attempts,
-            'job_id' => $delivery['job_id'] ?? null,
+            'job_id' => $jobId,
             'report_path' => $reportPath,
             'mailed_to' => NatalGiftMailer::TO,
             'updated_at' => time(),
@@ -210,6 +350,20 @@ final class NatalGiftDelivery
     }
 
     /**
+     * @param array<string, mixed> $win
+     * @return array<string, mixed>
+     */
+    private static function freshWin(array $win): array
+    {
+        $token = (string) ($win['claim_token'] ?? '');
+        if ($token === '') {
+            return $win;
+        }
+        $claim = NatalGiftStore::findClaim($token);
+        return is_array($claim['win'] ?? null) ? $claim['win'] : $win;
+    }
+
+    /**
      * @param array<string, mixed> $delivery
      */
     private static function record(string $winId, array $delivery): void
@@ -222,5 +376,15 @@ final class NatalGiftDelivery
     {
         $gift = is_array($config['natal_gift'] ?? null) ? $config['natal_gift'] : [];
         return !empty($gift['delivery_dry_run']);
+    }
+
+    /** @param array<string, mixed> $config */
+    private static function setting(array $config, string $key, int $default): int
+    {
+        $gift = is_array($config['natal_gift'] ?? null) ? $config['natal_gift'] : [];
+        if (!array_key_exists($key, $gift)) {
+            return $default;
+        }
+        return max(0, (int) $gift[$key]);
     }
 }

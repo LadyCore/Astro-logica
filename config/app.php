@@ -123,6 +123,11 @@ return [
         'preview' => filter_var($env('NATAL_GIFT_PREVIEW', false), FILTER_VALIDATE_BOOLEAN),
         // Dry run writes the handoff locally. It does not call the report API or send mail.
         'delivery_dry_run' => filter_var($env('NATAL_GIFT_DELIVERY_DRY_RUN', false), FILTER_VALIDATE_BOOLEAN),
+        // After thanks, keep checking until the English report is ready and mailed.
+        'poll_seconds' => max(0, (int) $env('NATAL_GIFT_POLL_SECONDS', 15)),
+        'watch_seconds' => max(0, (int) $env('NATAL_GIFT_WATCH_SECONDS', 720)),
+        // Later page loads retry unfinished deliveries at most this often.
+        'retry_interval_seconds' => max(0, (int) $env('NATAL_GIFT_RETRY_INTERVAL_SECONDS', 15)),
     ],
 
     // FreeAstroAPI natal psychological_report PDF footer + branding logo.

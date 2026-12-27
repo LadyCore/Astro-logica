@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 $config = require dirname(__DIR__) . '/bootstrap/app.php';
 
+// Finish or retry gift handoff mail without spending a new report when a job
+// id already exists. Failures stay pending; the page itself still renders.
+try {
+    \App\Services\NatalGiftDelivery::retryDue($config);
+} catch (\Throwable) {
+}
+
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $uri = rtrim($uri, '/') ?: '/';
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');

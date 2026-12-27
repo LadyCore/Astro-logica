@@ -5,8 +5,9 @@ declare(strict_types=1);
 
 /**
  * Smoke: natal gift winner selection, preview isolation, email capture,
- * decline/release of an unsaved prize, and the report-credit gate.
- * Does not call FreeAstroAPI and does not spend report credits.
+ * decline/release of an unsaved prize, the report-credit gate, and delivery
+ * that keeps checking until a finished report is mailed to Euge with the
+ * winner email. Does not call FreeAstroAPI and does not spend report credits.
  *
  * Usage: php scripts/smoke-natal-gift.php
  */
@@ -42,6 +43,9 @@ $config = require $root . '/config/app.php';
 $config['timezone'] = 'America/Argentina/Buenos_Aires';
 $config['natal_gift'] = [
     'preview' => false,
+    'poll_seconds' => 0,
+    'watch_seconds' => 2,
+    'retry_interval_seconds' => 0,
 ];
 
 $form = [
@@ -304,6 +308,109 @@ $assert(is_array($failedRow['birth'] ?? null), 'mail failure keeps the birth dat
 $assert(($failedRow['delivery']['status'] ?? '') === 'failed', 'mail failure stays retryable');
 $assert(is_readable($tmp . '/reports/' . $mailFailWin['win_id'] . '.md'), 'mail failure keeps the generated report');
 
+$mailRetryGeneratorCalls = 0;
+NatalGiftDelivery::setHooks(
+    static function (array $birth, string $winId) use (&$mailRetryGeneratorCalls): array {
+        $mailRetryGeneratorCalls++;
+        return [
+            'ok' => false,
+            'job_id' => null,
+            'markdown' => null,
+            'error' => 'mail_retry_must_not_regenerate',
+        ];
+    },
+);
+$retriedMail = NatalGiftDelivery::retryDue($config);
+$assert($mailRetryGeneratorCalls === 0, 'mail retry does not generate the report again');
+$assert($retriedMail !== [] && ($retriedMail[0]['status'] ?? '') === 'dry_run', 'mail retry completes the pending handoff');
+$afterMailRetry = NatalGiftStore::readState();
+$retriedRow = $afterMailRetry['wins'][$mailFailWin['win_id']] ?? [];
+$assert(($retriedRow['delivery']['status'] ?? '') === 'dry_run', 'successful mail retry is no longer pending');
+$assert(is_readable($tmp . '/reports/' . $mailFailWin['win_id'] . '.md'), 'successful mail retry still keeps the report');
+$retryOutbox = glob($tmp . '/outbox/*.json') ?: [];
+$foundRetryHandoff = false;
+foreach ($retryOutbox as $outboxFile) {
+    $payload = json_decode((string) file_get_contents($outboxFile), true);
+    if (!is_array($payload)) {
+        continue;
+    }
+    if (($payload['to'] ?? '') === 'astro.logica.uge@gmail.com'
+        && str_contains((string) ($payload['body'] ?? ''), 'otra@example.com')
+        && str_contains((string) ($payload['body'] ?? ''), 'Kept report')
+    ) {
+        $foundRetryHandoff = true;
+        break;
+    }
+}
+$assert($foundRetryHandoff, 'retried handoff goes to Euge with the winner email and saved report');
+
+// A report that is still generating at claim time is checked again, then mailed.
+NatalGiftStore::resetForTests();
+NatalGiftStore::setDirectory($tmp);
+$allowCredits();
+$config['natal_gift']['preview'] = false;
+$config['natal_gift']['delivery_dry_run'] = true;
+$delayedWin = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($delayedWin), 'delayed report path starts with a winner');
+NatalGiftStore::saveEmail((string) $delayedWin['claim_token'], 'demorada@example.com');
+foreach (glob($tmp . '/outbox/*.json') ?: [] as $oldOutbox) {
+    @unlink($oldOutbox);
+}
+$delayedCalls = 0;
+NatalGiftDelivery::setHooks(static function (array $birth, string $winId) use (&$delayedCalls): array {
+    $delayedCalls++;
+    if ($delayedCalls === 1) {
+        return [
+            'ok' => true,
+            'job_id' => 'stub-delayed-' . $winId,
+            'markdown' => null,
+            'error' => null,
+        ];
+    }
+    return [
+        'ok' => true,
+        'job_id' => 'stub-delayed-' . $winId,
+        'markdown' => "# Delayed English report\n\nReady after the claim.\n",
+        'error' => null,
+    ];
+});
+$firstDelayed = NatalGiftDelivery::afterEmailSaved($config, (string) $delayedWin['claim_token']);
+$assert(($firstDelayed['status'] ?? '') === 'generating', 'claim can finish while the English report is still generating');
+$assert($delayedCalls === 1, 'the first delivery attempt starts or polls once');
+$assert((glob($tmp . '/outbox/*.json') ?: []) === [], 'thanks-time generating status does not mail yet');
+$watched = NatalGiftDelivery::watchUntilSettled($config, (string) $delayedWin['claim_token']);
+$assert(($watched['ok'] ?? false) === true && ($watched['status'] ?? '') === 'dry_run', 'watch keeps checking until the delayed report is mailed');
+$assert($delayedCalls === 2, 'watch polls the unfinished report instead of treating thanks as delivery');
+$delayedState = NatalGiftStore::readState();
+$delayedRow = $delayedState['wins'][$delayedWin['win_id']] ?? [];
+$assert(($delayedRow['delivery']['status'] ?? '') === 'dry_run', 'delayed report is marked delivered only after mail');
+$assert(($delayedRow['delivery']['mailed_to'] ?? null) === NatalGiftMailer::TO, 'delayed report is addressed to Euge');
+$assert(($delayedRow['email'] ?? null) === 'demorada@example.com', 'delayed delivery keeps the winner email');
+$delayedOutboxFiles = glob($tmp . '/outbox/*.json') ?: [];
+$assert($delayedOutboxFiles !== [], 'delayed report writes the handoff after it is ready');
+$delayedOutbox = null;
+foreach ($delayedOutboxFiles as $outboxFile) {
+    $payload = json_decode((string) file_get_contents($outboxFile), true);
+    if (is_array($payload) && str_contains((string) ($payload['body'] ?? ''), 'demorada@example.com')) {
+        $delayedOutbox = $payload;
+        break;
+    }
+}
+$assert(is_array($delayedOutbox) && ($delayedOutbox['to'] ?? '') === 'astro.logica.uge@gmail.com', 'delayed handoff recipient is Euge');
+$assert(is_array($delayedOutbox) && str_contains((string) ($delayedOutbox['body'] ?? ''), 'Winner email: demorada@example.com'), 'delayed handoff shows the winner email');
+$assert(is_array($delayedOutbox) && str_contains((string) ($delayedOutbox['body'] ?? ''), 'Delayed English report'), 'delayed handoff includes the English report');
+$assert(is_array($delayedOutbox) && ($delayedOutbox['to'] ?? '') !== 'demorada@example.com', 'delayed handoff is not addressed to the winner');
+
+$claimController = (string) file_get_contents($root . '/app/Controllers/NatalGiftController.php');
+$thanksAt = strpos($claimController, "gift.thanks");
+$watchAt = strpos($claimController, 'watchUntilSettled');
+$assert($thanksAt !== false && $watchAt !== false && $thanksAt < $watchAt, 'claim returns thanks before it keeps checking the report');
+$indexSrc = (string) file_get_contents($root . '/public/index.php');
+$assert(str_contains($indexSrc, 'NatalGiftDelivery::retryDue'), 'later page loads retry unfinished gift delivery');
+$deliverySrc = (string) file_get_contents($root . '/app/Services/NatalGiftDelivery.php');
+$assert(str_contains($deliverySrc, 'watchUntilSettled'), 'delivery keeps checking until the report is ready');
+$assert(str_contains($reportClientSrc, "request('GET'"), 'an existing report job is polled with GET');
+
 $config['natal_gift']['preview'] = true;
 $previewDelivery = NatalGiftStore::considerSuccessfulNatal($config, $form);
 NatalGiftStore::saveEmail((string) $previewDelivery['claim_token'], 'vista@example.com');
@@ -362,11 +469,16 @@ $assert(in_array('month_first', $creditReturned['kinds'] ?? [], true), 'returned
 
 NatalGiftStore::setRng(static fn (int $min, int $max): int => $min);
 $oneCreditRandom = NatalGiftStore::considerSuccessfulNatal($config, $form);
-$assert($oneCreditRandom === null, 'one remaining credit already promised to the first winner does not award the random gift');
+$assert(is_array($oneCreditRandom) && ($oneCreditRandom['kinds'] ?? []) === ['month_random'], 'one remaining credit can still award the later monthly gift');
 $oneCreditState = NatalGiftStore::readState();
-$assert(($oneCreditState['months'][$month]['random_win_id'] ?? null) === null, 'one remaining credit does not lock the random gift');
+$assert(($oneCreditState['months'][$month]['random_win_id'] ?? null) === ($oneCreditRandom['win_id'] ?? null), 'one remaining credit can lock the random gift');
 
+NatalGiftStore::resetForTests();
+NatalGiftStore::setDirectory($tmp);
 $allowCredits(2);
+$config['natal_gift']['preview'] = false;
+$twoCreditFirst = NatalGiftStore::considerSuccessfulNatal($config, $form);
+$assert(is_array($twoCreditFirst), 'two remaining credits can award the first gift');
 NatalGiftStore::setRng(static fn (int $min, int $max): int => $min);
 $twoCreditRandom = NatalGiftStore::considerSuccessfulNatal($config, $form);
 $assert(is_array($twoCreditRandom) && ($twoCreditRandom['kinds'] ?? []) === ['month_random'], 'two available credits can award the later monthly gift');
