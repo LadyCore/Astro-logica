@@ -28,7 +28,7 @@ final class NatalGiftDelivery
      * Test hooks. Pass null to restore the real generator or mailer.
      *
      * @param callable|null $generator fn(array $birth, string $winId): array
-     * @param callable|null $mailer fn(array $win, string $markdown, bool $dryRun): array
+     * @param callable|null $mailer fn(array $win, string $pdfBytes, bool $dryRun): array
      */
     public static function setHooks(?callable $generator, ?callable $mailer = null): void
     {
@@ -220,13 +220,19 @@ final class NatalGiftDelivery
         $dryRun = self::dryRun($config);
         $attempts = (int) ($delivery['attempts'] ?? 0) + 1;
         $reportPath = NatalGiftStore::reportsDir() . '/' . $winId . '.md';
+        $pdfPath = NatalGiftStore::reportsDir() . '/' . $winId . '.pdf';
         $markdown = is_readable($reportPath) ? (string) file_get_contents($reportPath) : '';
+        $pdfBytes = is_readable($pdfPath) ? (string) file_get_contents($pdfPath) : '';
         $jobId = isset($delivery['job_id']) && is_string($delivery['job_id']) ? $delivery['job_id'] : null;
+        $generatedPdf = null;
 
         if (trim($markdown) === '') {
             $generated = self::generate($config, $birth, $winId, $delivery, $dryRun);
             if (isset($generated['job_id']) && is_string($generated['job_id']) && $generated['job_id'] !== '') {
                 $jobId = $generated['job_id'];
+            }
+            if (isset($generated['pdf']) && is_string($generated['pdf']) && str_starts_with($generated['pdf'], '%PDF')) {
+                $generatedPdf = $generated['pdf'];
             }
             if (!$generated['ok']) {
                 self::record($winId, [
@@ -254,11 +260,29 @@ final class NatalGiftDelivery
             @file_put_contents($reportPath, $markdown, LOCK_EX);
         }
 
+        if (!str_starts_with($pdfBytes, '%PDF')) {
+            $resolved = self::resolvePdf($config, $winId, $jobId, $generatedPdf, $dryRun);
+            if (!$resolved['ok'] || !is_string($resolved['pdf']) || !str_starts_with($resolved['pdf'], '%PDF')) {
+                self::record($winId, [
+                    'status' => 'generating',
+                    'stage' => 'pdf',
+                    'error' => $resolved['error'],
+                    'attempts' => $attempts,
+                    'job_id' => $jobId,
+                    'report_path' => $reportPath,
+                    'updated_at' => time(),
+                ]);
+                return ['ok' => true, 'skipped' => false, 'status' => 'generating', 'error' => $resolved['error']];
+            }
+            $pdfBytes = $resolved['pdf'];
+            @file_put_contents($pdfPath, $pdfBytes, LOCK_EX);
+        }
+
         $mailWin = self::freshWin($fresh);
         $mailWin['email'] = $email;
         $mailWin['birth'] = $birth;
 
-        $mailed = self::mail($config, $mailWin, $markdown, $dryRun);
+        $mailed = self::mail($config, $mailWin, $pdfBytes, $dryRun);
         if (!$mailed['ok']) {
             self::record($winId, [
                 'status' => 'failed',
@@ -267,6 +291,7 @@ final class NatalGiftDelivery
                 'attempts' => $attempts,
                 'job_id' => $jobId,
                 'report_path' => $reportPath,
+                'pdf_path' => $pdfPath,
                 'updated_at' => time(),
             ]);
             return ['ok' => false, 'skipped' => false, 'status' => 'failed', 'error' => $mailed['error']];
@@ -279,6 +304,7 @@ final class NatalGiftDelivery
             'attempts' => $attempts,
             'job_id' => $jobId,
             'report_path' => $reportPath,
+            'pdf_path' => $pdfPath,
             'mailed_to' => NatalGiftMailer::TO,
             'updated_at' => time(),
         ]);
@@ -295,16 +321,17 @@ final class NatalGiftDelivery
      * @param array<string, mixed> $config
      * @param array<string, mixed> $birth
      * @param array<string, mixed> $delivery
-     * @return array{ok:bool, job_id:?string, markdown:?string, error:?string}
+     * @return array{ok:bool, job_id:?string, markdown:?string, pdf:?string, error:?string}
      */
     private static function generate(array $config, array $birth, string $winId, array $delivery, bool $dryRun): array
     {
         if (self::$generator !== null) {
             $result = (self::$generator)($birth, $winId);
-            return is_array($result) ? $result + ['ok' => false, 'job_id' => null, 'markdown' => null, 'error' => 'bad_stub'] : [
+            return is_array($result) ? $result + ['ok' => false, 'job_id' => null, 'markdown' => null, 'pdf' => null, 'error' => 'bad_stub'] : [
                 'ok' => false,
                 'job_id' => null,
                 'markdown' => null,
+                'pdf' => null,
                 'error' => 'bad_stub',
             ];
         }
@@ -314,6 +341,7 @@ final class NatalGiftDelivery
                 'ok' => true,
                 'job_id' => 'dry-run-' . $winId,
                 'markdown' => "# Natal psychological report\n\nDry-run English report for " . (string) ($birth['name'] ?? 'winner') . ".\n",
+                'pdf' => self::dryRunPdf(),
                 'error' => null,
             ];
         }
@@ -336,17 +364,42 @@ final class NatalGiftDelivery
      * @param array<string, mixed> $win
      * @return array{ok:bool, error:?string}
      */
-    private static function mail(array $config, array $win, string $markdown, bool $dryRun): array
+    private static function mail(array $config, array $win, string $pdfBytes, bool $dryRun): array
     {
         if (self::$mailer !== null) {
-            $result = (self::$mailer)($win, $markdown, $dryRun);
+            $result = (self::$mailer)($win, $pdfBytes, $dryRun);
             return is_array($result)
                 ? ['ok' => !empty($result['ok']), 'error' => isset($result['error']) ? (string) $result['error'] : null]
                 : ['ok' => false, 'error' => 'bad_stub'];
         }
 
-        $sent = (new NatalGiftMailer($config))->sendHandoff($win, $markdown, $dryRun);
+        $sent = (new NatalGiftMailer($config))->sendHandoff($win, $pdfBytes, $dryRun);
         return ['ok' => !empty($sent['ok']), 'error' => $sent['error'] ?? null];
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @return array{ok:bool, pdf:?string, error:?string}
+     */
+    private static function resolvePdf(array $config, string $winId, ?string $jobId, ?string $generatedPdf, bool $dryRun): array
+    {
+        if (is_string($generatedPdf) && str_starts_with($generatedPdf, '%PDF')) {
+            return ['ok' => true, 'pdf' => $generatedPdf, 'error' => null];
+        }
+        if ($dryRun || self::$generator !== null) {
+            return ['ok' => true, 'pdf' => self::dryRunPdf(), 'error' => null];
+        }
+        $jobId = is_string($jobId) ? trim($jobId) : '';
+        if ($jobId === '' || str_starts_with($jobId, 'dry-run-') || str_starts_with($jobId, 'stub-')) {
+            return ['ok' => false, 'pdf' => null, 'error' => 'pdf_job_missing'];
+        }
+
+        return (new NatalReportClient($config))->downloadPdf($jobId);
+    }
+
+    private static function dryRunPdf(): string
+    {
+        return "%PDF-1.1\n1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>endobj\ntrailer<< /Root 1 0 R >>\n%%EOF\n";
     }
 
     /**

@@ -57,7 +57,7 @@ final class PsychologicalReportPdfBranding
      * Fields to merge into psychological_report on POST /natal/calculate.
      *
      * @param array<string, mixed> $config
-     * @return array{pdf_footer_label: string, include_profile_branding_logo: bool}
+     * @return array{pdf_footer_label: string, include_profile_branding_logo: bool, include_chart_in_pdf: bool, output_format: string}
      */
     public static function requestFields(array $config = []): array
     {
@@ -66,6 +66,8 @@ final class PsychologicalReportPdfBranding
         return [
             'pdf_footer_label' => $settings['pdf_footer_label'],
             'include_profile_branding_logo' => $settings['include_profile_branding_logo'],
+            'include_chart_in_pdf' => true,
+            'output_format' => 'pdf',
         ];
     }
 
@@ -85,7 +87,7 @@ final class PsychologicalReportPdfBranding
      * Query string params for GET /natal/report/{job_id} PDF download.
      *
      * @param array<string, mixed> $config
-     * @return array{format: string, include_profile_branding_logo: string, pdf_footer_label: string}
+     * @return array{format: string, include_profile_branding_logo: string, pdf_footer_label: string, include_chart_in_pdf: string}
      */
     public static function downloadQuery(array $config = []): array
     {
@@ -95,6 +97,7 @@ final class PsychologicalReportPdfBranding
             'format' => 'pdf',
             'include_profile_branding_logo' => $settings['include_profile_branding_logo'] ? 'true' : 'false',
             'pdf_footer_label' => $settings['pdf_footer_label'],
+            'include_chart_in_pdf' => 'true',
         ];
     }
 
