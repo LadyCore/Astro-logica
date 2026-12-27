@@ -1461,6 +1461,14 @@ body.page-hoy .site-header {
   color: var(--gold);
 }
 
+.site-footer-links {
+  margin: 0.55rem 0 0;
+}
+
+.sobre-contact {
+  margin: 1rem 0 0;
+}
+
 @keyframes rise {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }

@@ -78,6 +78,10 @@ $bioParagraphs = [
         <p class="sobre-about-body"><?= htmlspecialchars($paragraph, ENT_QUOTES, 'UTF-8') ?></p>
       <?php endforeach; ?>
       <p class="sobre-about-closing"><?= htmlspecialchars($t('sobre.bio.closing'), ENT_QUOTES, 'UTF-8') ?></p>
+      <p class="sobre-contact">
+        <?= htmlspecialchars($t('sobre.contact'), ENT_QUOTES, 'UTF-8') ?>
+        <a class="text-link" href="mailto:<?= htmlspecialchars(\App\Support\SiteDiscoverability::EMAIL, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars(\App\Support\SiteDiscoverability::EMAIL, ENT_QUOTES, 'UTF-8') ?></a>
+      </p>
     </div>
   </article>
 

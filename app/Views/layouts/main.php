@@ -217,6 +217,11 @@ $jsonLd = is_array($discoverPage)
 
   <footer class="site-footer">
     <p><strong>Astro-lógica</strong> · <?= htmlspecialchars($tagline, ENT_QUOTES, 'UTF-8') ?></p>
+    <p class="site-footer-links">
+      <a class="text-link" href="/sobre"><?= htmlspecialchars($t('footer.sobre'), ENT_QUOTES, 'UTF-8') ?></a>
+      <span aria-hidden="true"> · </span>
+      <a class="text-link" href="mailto:<?= htmlspecialchars(\App\Support\SiteDiscoverability::EMAIL, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($t('footer.contact'), ENT_QUOTES, 'UTF-8') ?> <?= htmlspecialchars(\App\Support\SiteDiscoverability::EMAIL, ENT_QUOTES, 'UTF-8') ?></a>
+    </p>
   </footer>
 
   <?php require dirname(__DIR__) . '/partials/feedback-widget.php'; ?>
